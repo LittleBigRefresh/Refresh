@@ -67,13 +67,16 @@ public partial class GameDatabaseContext // Metrics
         DateTimeOffset now = this._time.Now;
         this._logger.LogDebug(RefreshContext.UserMetrics, $"Checking whether to update {user}'s playtime for game {game}/platform {platform}: last login at {metric.LastLoginAt}, last room update at {metric.LastRoomUpdateAt}.");
 
+        long additionalMinutes = (now.ToUnixTimeSeconds() - metric.LastRoomUpdateAt.ToUnixTimeSeconds()) / 60;
+
         // Don't count the time between login and first /match, only count the time between /match requests,
         // which we would consider to be actual playtime. Also, explicitly don't increment time if this metric
         // hasn't been initialized yet. In that case LastLoginAt may also be at MinValue, but it might be better to just
         // check for it explicitly anyway.
-        if (metric.LastRoomUpdateAt > metric.LastLoginAt && metric.LastRoomUpdateAt > DateTimeOffset.MinValue)
+        // Also, match and enterLevel requests happen every 5 minutes usually, so don't count room updates if they took way too long.
+        // TODO maybe we do want to save in seconds afterall for accuracy? Would have to discard updates manually if they happen too frequently then.
+        if (metric.LastRoomUpdateAt > metric.LastLoginAt && metric.LastRoomUpdateAt > DateTimeOffset.MinValue && additionalMinutes < 10)
         {
-            long additionalMinutes = (now.ToUnixTimeSeconds() - metric.LastRoomUpdateAt.ToUnixTimeSeconds()) / 60;
             this._logger.LogWarning(RefreshContext.UserMetrics, $"Updating {user}'s playtime for game {game}/platform {platform}: {metric.TotalPlayTimeMinutes} min + {additionalMinutes} min");
 
             this.WriteEnsuringStatistics(user, () =>

@@ -206,6 +206,47 @@ public class UserPlaytimeTests : GameServerTest
     }
 
     [Test]
+    public void DoesNotIncrementPlayTimeIfUpdateTookTooLong()
+    {
+        using TestContext context = this.GetServer(false);
+        GameUser user = context.CreateUser();
+        Token token = context.CreateToken(user, TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3);
+
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        SerializedRoomData roomData = new()
+        {
+            NatType = new List<NatType>
+            {
+                NatType.Open,
+            },
+        };
+
+        // -- Set the initial times --
+        match.ExecuteMethod("CreateRoom", roomData, this.GetDataContext(context.Database, token, match), config);
+        context.Time.TimestampMilliseconds += 1000 * 60;
+        match.ExecuteMethod("UpdateMyPlayerData", roomData, this.GetDataContext(context.Database, token, match), config);
+        context.Database.Refresh();
+
+        // Ensure time was updated
+        UserGameMetric metric1 = context.Database.GetGameMetricForUser(user, TokenGame.LittleBigPlanet1, TokenPlatform.PS3);
+        Assert.That(metric1.TotalPlayTimeMinutes, Is.EqualTo(1));
+        Assert.That(metric1.LastRoomUpdateAt.ToUnixTimeMilliseconds(), Is.EqualTo(1000 * 60));
+
+        // -- Try to update after a very long time --
+        context.Time.TimestampMilliseconds += 1000 * 60 * 15;
+        match.ExecuteMethod("UpdateMyPlayerData", roomData, this.GetDataContext(context.Database, token, match), config);
+        context.Database.Refresh();
+
+        // Ensure time was not updated, but update timestamp was
+        UserGameMetric metric2 = context.Database.GetGameMetricForUser(user, TokenGame.LittleBigPlanet1, TokenPlatform.PS3);
+        Assert.That(metric2.TotalPlayTimeMinutes, Is.EqualTo(1));
+        Assert.That(metric2.LastRoomUpdateAt.ToUnixTimeMilliseconds(), Is.EqualTo(1000 * 60 + 1000 * 60 * 15)); 
+    }
+
+    [Test]
     public void SetsLoginDateAcrossGameAndPlatform()
     {
         using TestContext context = this.GetServer(false);
