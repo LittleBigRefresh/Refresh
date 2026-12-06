@@ -3,6 +3,7 @@ using Refresh.Common.Constants;
 using Refresh.Core.Configuration;
 using Refresh.Database;
 using Refresh.Database.Models;
+using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Playlists;
 using Refresh.Database.Models.Users;
@@ -358,6 +359,54 @@ public class PlaylistUploadTests : GameServerTest
         GamePlaylist? updated = context.Database.GetPlaylistById(response.Id);
         Assert.That(updated, Is.Not.Null);
         Assert.That(updated!.IconHash, Is.EqualTo(isValid ? iconHash : "0"));
+    }
+
+    [Test]
+    public void CannotCreatePlaylistWithDisallowedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.Database.DisallowAsset(IconHash, GameAssetType.Texture, "hi");
+        context.Database.Refresh();
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = IconHash,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/createPlaylist", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(Unauthorized));
+        Assert.That(context.Database.GetTotalPlaylistsByAuthor(user), Is.Zero);
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithDisallowedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "cool");
+
+        context.Database.DisallowAsset(IconHash, GameAssetType.Texture, "hi");
+        context.Database.Refresh();
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = IconHash,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(Unauthorized));
     }
 
     [Test]

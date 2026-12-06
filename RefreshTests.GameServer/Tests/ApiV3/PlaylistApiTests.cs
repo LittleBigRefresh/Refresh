@@ -225,6 +225,51 @@ public class PlaylistApiTests : GameServerTest
     }
 
     [Test]
+    public void CannotCreatePlaylistWithDisallowedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.Database.DisallowAsset(TEST_IMAGE_HASH, GameAssetType.Png, "hi");
+        context.Database.Refresh();
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Create
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PostData<ApiGamePlaylistResponse>($"/api/v3/playlists", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(Unauthorized));
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithDisallowedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "hi");
+
+        context.Database.DisallowAsset(TEST_IMAGE_HASH, GameAssetType.Png, "hi");
+        context.Database.Refresh();
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Create
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PatchData<ApiGamePlaylistResponse>($"/api/v3/playlists/id/{playlist.PlaylistId}", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(Unauthorized));
+    }
+
+    [Test]
     [TestCase(4, 4, 1)]
     public void PlaylistUploadsGetRateLimitedTemporarily(int playlistQuota, int uploadAttemptsAfterExceeding, int timeSpanHours)
     {
