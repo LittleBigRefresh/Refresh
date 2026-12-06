@@ -7,7 +7,11 @@ using Refresh.Common.Constants;
 using Refresh.Common.Exceptions;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
+using Refresh.Core.Helpers;
+using Refresh.Core.Importing;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
+using Refresh.Core.Services;
+using Refresh.Core.Types.Assets.Validation;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
 using Refresh.Database.Models;
@@ -54,7 +58,8 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("createPlaylist", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.CreatePlaylist)]
-    public Response CreatePlaylist(RequestContext context, DataContext dataContext, GameServerConfig config, SerializedLbp1Playlist body)
+    public Response CreatePlaylist(RequestContext context, DataContext dataContext, GameServerConfig config, SerializedLbp1Playlist body,
+        AssetImporter importer, AipiService? aipi)
     {
         GameUser user = dataContext.User!;
         
@@ -104,7 +109,18 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
             body.Description = body.Description[..UgcLimits.DescriptionLimit];
 
         // Validate icon
-        body.Icon = this.ValidateIconHash(body.Icon, dataContext);
+        ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.Icon, dataContext, importer, aipi)
+        {
+            MustBeTexture = true,
+            AssetContextTypeStr = "icon",
+        }, context.Logger);
+        body.Icon = iconResult.NewAssetRef;
+        
+        if (iconResult.Status != OK)
+        {
+            if (iconResult.ErrorMessage != null) dataContext.Database.AddErrorNotification("Playlist upload failed", iconResult.ErrorMessage, user);
+            return iconResult.Status;
+        }
 
         // Create the playlist, marking it as the root playlist if the user does not have one set already
         GamePlaylist playlist = dataContext.Database.CreatePlaylist(user, body, rootPlaylist == null);
@@ -207,7 +223,8 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("setPlaylistMetaData/{id}", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistMetadata)]
-    public Response UpdatePlaylistMetadata(RequestContext context, GameServerConfig config, DataContext dataContext, GameUser user, int id, SerializedLbp1Playlist body)
+    public Response UpdatePlaylistMetadata(RequestContext context, GameServerConfig config, DataContext dataContext, GameUser user, int id, SerializedLbp1Playlist body,
+        AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -228,7 +245,18 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
             body.Description = body.Description[..UgcLimits.DescriptionLimit];
         
         // Validate icon
-        body.Icon = this.ValidateIconHash(body.Icon, dataContext);
+        ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.Icon, dataContext, importer, aipi)
+        {
+            MustBeTexture = true,
+            AssetContextTypeStr = "icon",
+        }, context.Logger);
+        body.Icon = iconResult.NewAssetRef;
+        
+        if (iconResult.Status != OK)
+        {
+            if (iconResult.ErrorMessage != null) dataContext.Database.AddErrorNotification("Playlist update failed", iconResult.ErrorMessage, user);
+            return iconResult.Status;
+        }
         
         dataContext.Database.UpdatePlaylist(playlist, body);
         return OK;
