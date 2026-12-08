@@ -235,6 +235,8 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredObjectId = user.UserId,
         };
 
+        this.TrackUserAsUnchanged(user);
+
         this.Write(() => this.Events.Add(e));
         return e;
     }
