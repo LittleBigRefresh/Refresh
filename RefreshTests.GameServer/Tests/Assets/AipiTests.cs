@@ -211,4 +211,39 @@ public class AipiTests : GameServerTest
         Assert.That(result2.NewAssetRef, Is.EqualTo("0"));
         Assert.That(result2.ExistsInDataStore, Is.True);
     }
+
+    [Test]
+    public void ValidationHelperDoesNotUseAipiIfNotHashedTexture()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        TestAipiService aipi = this.SetupAipi(context, 0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, out Token token, user);
+        DataContext dataContext = context.GetDataContext(token);
+        AssetImporter importer = new(dataContext.Logger, context.Time);
+
+        ReadOnlySpan<byte> planData = "PLNb"u8;
+        string planHash = BitConverter.ToString(SHA1.HashData(planData)).Replace("-", "").ToLower();
+        IDataStore dataStore = context.GetDataStore();
+        dataStore.WriteToStore(planHash, planData);
+
+        // Validation passes even though we're passing AIPI, because our custom plan isn't a texture
+        ValidatedAssetResult result = ResourceValidationHelper.ValidateReference(new AssetValidationParameters(planHash, dataContext, importer, aipi), dataContext.Logger);
+        Assert.That(result.Status, Is.EqualTo(OK));
+        Assert.That(result.NewAssetRef, Is.EqualTo(planHash));
+        Assert.That(result.ExistsInDataStore, Is.True);
+
+        // Non-texture GUID passes
+        result = ResourceValidationHelper.ValidateReference(new AssetValidationParameters("g1087", dataContext, importer, aipi), dataContext.Logger);
+        Assert.That(result.Status, Is.EqualTo(OK));
+        Assert.That(result.NewAssetRef, Is.EqualTo("g1087"));
+        Assert.That(result.ExistsInDataStore, Is.False);
+
+        // Texture GUID passes
+        result = ResourceValidationHelper.ValidateReference(new AssetValidationParameters("g18451", dataContext, importer, aipi), dataContext.Logger);
+        Assert.That(result.Status, Is.EqualTo(OK));
+        Assert.That(result.NewAssetRef, Is.EqualTo("g18451"));
+        Assert.That(result.ExistsInDataStore, Is.False);
+    }
 }
