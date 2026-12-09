@@ -15,6 +15,7 @@ using Refresh.Core.Types.Assets.Validation;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
 using Refresh.Database.Models;
+using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Playlists;
 using Refresh.Database.Models.Users;
@@ -26,34 +27,6 @@ namespace Refresh.Interfaces.Game.Endpoints.Playlists;
 
 public class Lbp1PlaylistEndpoints : EndpointGroup
 {
-    /// <summary>
-    /// Validate the playlist icon. If it's blank, an invalid GUID or a remote asset which doesn't exist on the server, reset to blank hash
-    /// and do not return an error to not upset the game in certain cases (also because the user cannot choose the icon when creating a playlist).
-    /// </summary>
-    private string ValidateIconHash(string iconHash, DataContext dataContext)
-    {
-        if (iconHash.IsBlankHash()) 
-        {
-            return "0";
-        }
-        else if (iconHash.StartsWith('g'))
-        {
-            //Parse out the GUID
-            long guid = long.Parse(iconHash.AsSpan()[1..]);
-            
-            if (!dataContext.GuidChecker.IsTextureGuid(dataContext.Game, guid))
-            {
-                return "0";
-            }
-        }
-        else if (!dataContext.DataStore.ExistsInStore(iconHash))
-        {
-            return "0";
-        }
-
-        return iconHash;
-    }
-
     // Creates a playlist, with an optional parent ID
     [GameEndpoint("createPlaylist", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
@@ -113,6 +86,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
         {
             MustBeTexture = true,
             AssetContextTypeStr = "icon",
+            GameToUseIn = TokenGame.LittleBigPlanet1, // icons are only shown in LBP1 and over API
         }, context.Logger);
         body.Icon = iconResult.NewAssetRef;
         
@@ -249,6 +223,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
         {
             MustBeTexture = true,
             AssetContextTypeStr = "icon",
+            GameToUseIn = TokenGame.LittleBigPlanet1, // icons are only shown in LBP1 and over API
         }, context.Logger);
         body.Icon = iconResult.NewAssetRef;
         

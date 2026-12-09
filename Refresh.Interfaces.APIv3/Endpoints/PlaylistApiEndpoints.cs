@@ -4,6 +4,8 @@ using Bunkum.Core.Endpoints;
 using Bunkum.Protocols.Http;
 using Refresh.Common.Constants;
 using Refresh.Core.Types.Data;
+using Refresh.Database.Models;
+using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Playlists;
 using Refresh.Database.Models.Users;
@@ -13,7 +15,6 @@ using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Playlists;
 using Refresh.Core.Configuration;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
-using Refresh.Database.Models;
 using Refresh.Common.Exceptions;
 using Refresh.Core.Types.Assets.Validation;
 using Refresh.Core.Helpers;
@@ -33,6 +34,7 @@ public class PlaylistApiEndpoints : EndpointGroup
             {
                 MustBeTexture = true,
                 AssetContextTypeStr = "icon",
+                GameToUseIn = TokenGame.LittleBigPlanet1, // icons are only shown in LBP1 and over API
             }, dataContext.Logger);
             body.Icon = iconResult.NewAssetRef;
             

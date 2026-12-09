@@ -186,7 +186,7 @@ public class PlaylistApiTests : GameServerTest
     [TestCase(TEST_IMAGE_HASH, true, true)]
     [TestCase("gg", false, false)]
     [TestCase("g67", false, false)]
-    [TestCase("g1000035", true, false)]
+    [TestCase("g18473", true, false)]
     public void TestPlaylistIcons(string icon, bool success, bool isRemoteAsset)
     {
         using TestContext context = this.GetServer();
