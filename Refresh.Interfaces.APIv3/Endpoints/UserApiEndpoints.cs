@@ -113,6 +113,7 @@ public class UserApiEndpoints : EndpointGroup
             {
                 MustBeTexture = true,
                 AssetContextTypeStr = "main avatar",
+                GameToUseIn = TokenGame.LittleBigPlanet1, // any mainline game is fine here theoretically
             }, context.Logger);
             body.IconHash = iconResult.NewAssetRef;
             
@@ -128,6 +129,7 @@ public class UserApiEndpoints : EndpointGroup
             {
                 MustBeTexture = true,
                 AssetContextTypeStr = "vita avatar",
+                GameToUseIn = TokenGame.LittleBigPlanetVita,
             }, context.Logger);
             body.VitaIconHash = iconResult.NewAssetRef;
             
@@ -143,6 +145,7 @@ public class UserApiEndpoints : EndpointGroup
             {
                 MustBeTexture = true,
                 AssetContextTypeStr = "beta build avatar",
+                GameToUseIn = TokenGame.BetaBuild,
             }, context.Logger);
             body.BetaIconHash = iconResult.NewAssetRef;
             
