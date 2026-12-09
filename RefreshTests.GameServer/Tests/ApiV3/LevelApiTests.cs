@@ -123,7 +123,7 @@ public class LevelApiTests : GameServerTest
     }
 
     [Test]
-    public void CannoEditOthersLevel()
+    public void CannotEditOthersLevel()
     {
         using TestContext context = this.GetServer();
         GameUser author = context.CreateUser();
@@ -139,7 +139,7 @@ public class LevelApiTests : GameServerTest
         Assert.That(response, Is.Not.Null);
 
         Assert.That(response!.Error, Is.Not.Null);
-        Assert.That(response!.Error!.StatusCode, Is.EqualTo(Unauthorized));
+        Assert.That(response!.Error!.StatusCode, Is.EqualTo(Forbidden));
 
         // Ensure level wasn't silently updated anyway
         GameLevel? updated = context.Database.GetLevelById(level.LevelId);
