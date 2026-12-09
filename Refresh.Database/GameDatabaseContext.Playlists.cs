@@ -14,7 +14,7 @@ public partial class GameDatabaseContext // Playlists
     /// <summary>
     /// Default icon used by playlists created in LBP3, through ApiV3 or similar
     /// </summary>
-    private const string DefaultPlaylistIcon = "g18451"; // LBP1 star sticker
+    public const string DefaultPlaylistIcon = "g18451"; // LBP1 star sticker
 
     private IQueryable<GamePlaylist> GamePlaylistsIncluded => this.GamePlaylists
         .Include(p => p.Statistics)
@@ -62,6 +62,7 @@ public partial class GameDatabaseContext // Playlists
         {
             PlaylistId = createInfo.PlaylistId,
         });
+        this.SaveChanges();
     }
 
     public GamePlaylist CreatePlaylist(GameUser user, ISerializedCreatePlaylistInfo createInfo, bool rootPlaylist = false)
