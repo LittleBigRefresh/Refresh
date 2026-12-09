@@ -15,6 +15,7 @@ using Refresh.Core.Helpers;
 using Refresh.Core.Types.Assets.Validation;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
+using Refresh.Database.Models;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Photos;
@@ -89,6 +90,24 @@ public class ReportingEndpoints : EndpointGroup
 
         if (user.RedirectGriefReportsToPhotos)
         {
+            // Since we are redirecting to GamePhotos, enforce our photo limit
+            EntityUploadRateLimitProperties uploadLimit = user.GetRolePermissionsForUser(config).PhotoUploadRateLimit;
+            if (uploadLimit.Enabled)
+            {
+                TimeSpan? rateLimitExpiresIn = database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadLimit.UploadQuota);
+                if (rateLimitExpiresIn != null)
+                {
+                    dataContext.Database.AddErrorNotification
+                    (
+                        "Report to Photo redirection failed",
+                        $"You have uploaded too many photos recently! Your limit is {uploadLimit.UploadQuota} photos per {uploadLimit.TimeSpanHours} hours. " +
+                        $"Try again in {rateLimitExpiresIn.Value.Hours} hours and {rateLimitExpiresIn.Value.Minutes} minutes.", 
+                        user
+                    );
+                    return Unauthorized;
+                }
+            }
+
             List<SerializedPhotoSubject> subjects = new();
             if (body.Players != null)
                 subjects.AddRange(body.Players.Select(player => new SerializedPhotoSubject
@@ -114,6 +133,11 @@ public class ReportingEndpoints : EndpointGroup
                 },
                 PhotoSubjects = subjects,
             }, subjects, user, level);
+
+            if (uploadLimit.Enabled)
+            {
+                database.IncrementUploadRateLimitForEntity(user, GameDatabaseEntity.Photo, uploadLimit.TimeSpanHours);
+            }
         
             return OK; // just upload photo
         }
