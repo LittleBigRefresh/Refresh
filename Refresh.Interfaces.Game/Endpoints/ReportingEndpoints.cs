@@ -9,6 +9,11 @@ using Refresh.Common.Time;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
+using Refresh.Core.Services;
+using Refresh.Core.Importing;
+using Refresh.Core.Helpers;
+using Refresh.Core.Types.Assets.Validation;
+using Refresh.Core.Types.Data;
 using Refresh.Database;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
@@ -27,7 +32,7 @@ public class ReportingEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.GameUploadGriefReport)]
     public Response UploadReport(RequestContext context, GameDatabaseContext database, SerializedGriefReport body, GameUser user,
-        IDateTimeProvider time, Token token, GameServerConfig config)
+        IDateTimeProvider time, Token token, GameServerConfig config, DataContext dataContext, AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -60,8 +65,28 @@ public class ReportingEndpoints : EndpointGroup
         if (body.Players is { Length: > 4 } || body.ScreenElements is { Player.Length: > 4 })
             // Return OK on PSP, since if we dont, it will error when trying to access the community moon and soft-lock the save file
             return context.IsPSP() ? OK : BadRequest;
-
         
+        // Ensure the image has been uploaded and is valid (unless we're LBP1 beta, since that client uploads assets after the report).
+        // If this is a photo redirect, also use AIPI, otherwise don't, because the user shouldn't be punished because of AIPI
+        // finding something forbidden in their report screenshot. No need to validate level hashes.
+        ValidatedAssetResult photoResult = ResourceValidationHelper.ValidateReference(new(jpegHash, dataContext, importer,
+            user.RedirectGriefReportsToPhotos ? aipi : null)
+        {
+            MayBeBlank = false,
+            MayBeGuid = false,
+            MustBeTexture = true,
+            AssetContextTypeStr = "report screenshot",
+            MustBeInDataStoreIfHash = token.TokenGame != TokenGame.BetaBuild
+        }, context.Logger);
+
+        jpegHash = photoResult.NewAssetRef;
+
+        if (photoResult.Status != OK)
+        {
+            if (photoResult.ErrorMessage != null) database.AddErrorNotification("Grief report upload failed", photoResult.ErrorMessage, user);
+            return photoResult.Status;
+        }
+
         if (user.RedirectGriefReportsToPhotos)
         {
             List<SerializedPhotoSubject> subjects = new();
