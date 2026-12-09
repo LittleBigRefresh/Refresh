@@ -309,6 +309,13 @@ public class UserApiTests : GameServerTest
             Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
         }
 
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        GameUser? updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(areIconsValid ? mainIcon : "0"));
+
         // Try update vita
         request = new()
         {
@@ -328,6 +335,13 @@ public class UserApiTests : GameServerTest
             Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
         }
 
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.VitaIconHash, Is.EqualTo(areIconsValid ? vitaIcon : "0"));
+
         // Try update beta
         request = new()
         {
@@ -346,6 +360,13 @@ public class UserApiTests : GameServerTest
             Assert.That(response!.Error, Is.Not.Null);
             Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
         }
+
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.BetaIconHash, Is.EqualTo(areIconsValid ? betaIcon : "0"));
     }
 
     [Test]
