@@ -70,37 +70,15 @@ public class AipiTests : GameServerTest
         Assert.That(result!.Data, Is.Null);
     }
 
-    private TestAipiService SetupAipi(TestContext context, float threshold, string[] bannedTags, bool autoRestrict = false)
-    {
-        TestRefreshGameServer server = context.Server.Value;
-        server.Server.AddEndpointGroup<TestAipiEndpoints>();
-        ImportService importer = server.GetService<ImportService>();
-
-        IntegrationConfig integration = new()
-        {
-            AipiEnabled = true,
-            AipiThreshold = threshold,
-            AipiBannedTags = bannedTags,
-            AipiRestrictAccountOnDetection = autoRestrict,
-            DiscordStaffWebhookEnabled = false,
-        };
-
-        TestAipiService aipi = new(server.Logger, integration, importer, null, context.Http);
-        aipi.Initialize();
-        return aipi;
-    }
-
     private bool ScanImage(float threshold, string[] bannedTags, TestContext context, GameUser? uploader = null, bool autoRestrict = false)
     {
         IDataStore dataStore = context.GetDataStore(); // is an InMemoryDataStore here
-        TestAipiService aipi = this.SetupAipi(context, threshold, bannedTags, autoRestrict);
+        TestAipiService aipi = context.SetupAipi(threshold, bannedTags, autoRestrict);
         
         string hash = BitConverter.ToString(SHA1.HashData(TestAsset)).Replace("-", "").ToLower();
         // Can't expect AipiService's ImageImporter to copy the PNG (or save the converted PNG if we weren't using a PNG)
         // because Bunkum's InMemoryDataStore stubs OpenWriteStream() by throwing a NotImplementedException
         dataStore.WriteToStore("png/" + hash, TestAsset);
-        
-        this.SetupAipi(context, threshold, bannedTags, autoRestrict);
         
         uploader ??= context.CreateUser();
         GameAsset metadata = new()
@@ -182,7 +160,7 @@ public class AipiTests : GameServerTest
     {
         using TestContext context = this.GetServer();
         GameUser user = context.CreateUser();
-        TestAipiService aipi = this.SetupAipi(context, 2.0f, ["hi"], false);
+        TestAipiService aipi = context.SetupAipi(2.0f, ["hi"], false);
 
         HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, out Token token, user);
         DataContext dataContext = context.GetDataContext(token);
@@ -217,7 +195,7 @@ public class AipiTests : GameServerTest
     {
         using TestContext context = this.GetServer();
         GameUser user = context.CreateUser();
-        TestAipiService aipi = this.SetupAipi(context, 0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+        TestAipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
 
         HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, out Token token, user);
         DataContext dataContext = context.GetDataContext(token);
