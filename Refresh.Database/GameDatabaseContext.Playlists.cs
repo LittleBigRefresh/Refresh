@@ -56,6 +56,8 @@ public partial class GameDatabaseContext // Playlists
             {
                 createInfo.Publisher.Statistics!.PlaylistCount++;
             }
+
+            this.GameUsers.Attach(createInfo.Publisher); // Explicitly don't touch the user
         });
 
         this.GamePlaylistStatistics.Add(createInfo.Statistics = new GamePlaylistStatistics
