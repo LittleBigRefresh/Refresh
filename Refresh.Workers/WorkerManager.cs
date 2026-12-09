@@ -33,6 +33,7 @@ public class WorkerManager
         
         using GameDatabaseContext context = this._databaseProvider.GetContext();
         this._workerId = context.CreateWorker();
+        context.Dispose();
     }
 
     public void AddJob<TJob>() where TJob : WorkerJob, new()
@@ -91,10 +92,15 @@ public class WorkerManager
         }
         
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (now - this._lastContactUpdate < 5000) return;
+        if (now - this._lastContactUpdate < 5000) 
+        {
+            context.Database.Dispose();
+            return;
+        }
 
         this._lastContactUpdate = now;
         bool updated = context.Database.MarkWorkerContacted(this._workerId);
+        context.Database.Dispose();
 
         if (!updated)
         {
@@ -118,6 +124,7 @@ public class WorkerManager
             }
         }
         database.SaveChanges();
+        database.Dispose();
     }
 
     public void Start()
