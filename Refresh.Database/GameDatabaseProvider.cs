@@ -31,6 +31,7 @@ public class GameDatabaseProvider :
     {
         using GameDatabaseContext context = this.GetContext();
         context.Database.Migrate();
+        context.Dispose();
     }
     
     public virtual void Dispose()
@@ -42,6 +43,7 @@ public class GameDatabaseProvider :
     {
         using GameDatabaseContext context = this.GetContext();
         _ = context.GetTotalLevelCount();
+        context.Dispose();
     }
 
     public virtual GameDatabaseContext GetContext()
