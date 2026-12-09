@@ -81,6 +81,7 @@ public class LevelApiEndpoints : EndpointGroup
             {
                 MustBeTexture = true,
                 AssetContextTypeStr = "icon",
+                GameToUseIn = level.GameVersion, // Only allow icons which are valid in this level's game
             }, context.Logger);
             body.IconHash = iconResult.NewAssetRef;
             
