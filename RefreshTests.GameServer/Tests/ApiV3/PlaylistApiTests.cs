@@ -258,7 +258,7 @@ public class PlaylistApiTests : GameServerTest
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
         
-        // Create
+        // Update
         ApiPlaylistCreationRequest request = new()
         {
             Icon = TEST_IMAGE_HASH
@@ -267,6 +267,11 @@ public class PlaylistApiTests : GameServerTest
         Assert.That(response, Is.Not.Null);
         Assert.That(response!.Error, Is.Not.Null);
         Assert.That(response.Error!.StatusCode, Is.EqualTo(Unauthorized));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.Not.EqualTo(TEST_IMAGE_HASH));
     }
 
     [Test]

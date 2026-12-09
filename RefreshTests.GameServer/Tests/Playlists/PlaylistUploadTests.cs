@@ -407,6 +407,11 @@ public class PlaylistUploadTests : GameServerTest
 
         HttpResponseMessage message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
         Assert.That(message.StatusCode, Is.EqualTo(Unauthorized));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.Not.EqualTo(IconHash));
     }
 
     [Test]
