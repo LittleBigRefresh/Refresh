@@ -23,7 +23,6 @@ using Microsoft.EntityFrameworkCore;
 using Refresh.Interfaces.Game.Types.Report;
 using Refresh.Database.Models.Reports;
 using RefreshTests.GameServer.AipiServer;
-using RefreshTests.GameServer.GameServer.Services;
 
 namespace RefreshTests.GameServer;
 
@@ -337,7 +336,7 @@ public class TestContext : IDisposable
             .AddParameterToEndpoint(null!, new BunkumParameterInfo(typeof(IDataStore), ""), null!)!;
     }
 
-    public TestAipiService SetupAipi(float threshold, string[] bannedTags, bool autoRestrict = false)
+    public AipiService SetupAipi(float threshold, string[] bannedTags, bool autoRestrict = false)
     {
         TestRefreshGameServer server = this.Server.Value;
         server.Server.AddEndpointGroup<TestAipiEndpoints>();
@@ -352,8 +351,10 @@ public class TestContext : IDisposable
             DiscordStaffWebhookEnabled = false,
         };
 
-        TestAipiService aipi = new(server.Logger, integration, importer, null, this.Http);
+        AipiService aipi = new(server.Logger, integration, importer, null, this.Http);
         aipi.Initialize();
+        server.Server.AddService(aipi);
+
         return aipi;
     }
 
