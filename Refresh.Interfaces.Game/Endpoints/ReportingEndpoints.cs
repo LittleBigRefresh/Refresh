@@ -67,7 +67,7 @@ public class ReportingEndpoints : EndpointGroup
             // Return OK on PSP, since if we dont, it will error when trying to access the community moon and soft-lock the save file
             return context.IsPSP() ? OK : BadRequest;
         
-        // Ensure the image has been uploaded and is valid (unless we're LBP1 beta, since that client uploads assets after the report).
+        // Ensure the image has been uploaded and is valid.
         // If this is a photo redirect, also use AIPI, otherwise don't, because the user shouldn't be punished because of AIPI
         // finding something forbidden in their report screenshot. No need to validate level hashes.
         ValidatedAssetResult photoResult = ResourceValidationHelper.ValidateReference(new(jpegHash, dataContext, importer,
@@ -77,7 +77,7 @@ public class ReportingEndpoints : EndpointGroup
             MayBeGuid = false,
             MustBeTexture = true,
             AssetContextTypeStr = "report screenshot",
-            MustBeInDataStoreIfHash = token.TokenGame != TokenGame.BetaBuild
+            MustBeInDataStoreIfHash = true // TODO LBP1 beta builds upload reports before dependencies, handle that case
         }, context.Logger);
 
         jpegHash = photoResult.NewAssetRef;
