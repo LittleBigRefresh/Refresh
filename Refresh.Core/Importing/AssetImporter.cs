@@ -80,6 +80,7 @@ public class AssetImporter : Importer
                 database.AddAssetsToDatabase(assetsToAdd);
                 database.UpdateAssetsInDatabase(assetsToUpdate);
 
+                database.Dispose();
                 return Task.CompletedTask;
             }, TaskCreationOptions.LongRunning);
         }
