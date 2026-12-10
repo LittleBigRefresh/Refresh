@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Text;
+using System.Security.Cryptography;
 using Refresh.Common.Helpers;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
@@ -122,5 +124,70 @@ public class ReportValidationTests : GameServerTest
     public void OnlyUseAipiOnReportPhotoIfRedirect()
     {
         // TODO refactor SetupAipi()
+    }
+
+    [Test]
+    public void CannotUploadGriefReportWithDuplicatePhoto()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GameLevel level = context.CreateLevel(user);
+
+        context.Database.UpdateUserData(user, new ApiUpdateUserRequest
+        {
+            RedirectGriefReportsToPhotos = this._redirectToPhotos
+        });
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+
+        //Upload our """photo"""
+        ReadOnlySpan<byte> imageResourceA = new(Encoding.ASCII.GetBytes($"TEX A"));
+        string imageHashA = BitConverter.ToString(SHA1.HashData(imageResourceA)).Replace("-", "").ToLower();
+
+        HttpResponseMessage response = client.PostAsync($"/lbp/upload/{imageHashA}", new ReadOnlyMemoryContent(imageResourceA.ToArray())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(OK));
+
+        // Upload report the first time
+        SerializedGriefReport report = context.CreateGriefReport(imageHashA, level, []);
+        
+        response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(OK));
+
+        // Try to upload again, with the same screenshot
+        response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(BadRequest));
+
+        // Change screenshot and upload again
+        ReadOnlySpan<byte> imageResourceB = new(Encoding.ASCII.GetBytes($"TEX B"));
+        string imageHashB = BitConverter.ToString(SHA1.HashData(imageResourceB)).Replace("-", "").ToLower();
+
+        response = client.PostAsync($"/lbp/upload/{imageHashB}", new ReadOnlyMemoryContent(imageResourceB.ToArray())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(OK));
+
+        report.JpegHash = imageHashB;
+        response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(OK));
+
+        context.Database.Refresh();
+
+        // Ensure only one photo or report exists at all, and test the get photo/report by hash DB methods along the way
+        if (this._redirectToPhotos)
+        {
+            Assert.That(context.Database.GetTotalPhotoCount(), Is.EqualTo(2));
+            Assert.That(context.Database.GetPhotoByAnyHash(imageHashA, imageHashA, imageHashA, null), Is.Not.Null);
+            Assert.That(context.Database.GetPhotoByAnyHash(imageHashB, imageHashB, imageHashB, null), Is.Not.Null);
+            Assert.That(context.Database.GetReportByScreenshotHash(imageHashA), Is.Null);
+            Assert.That(context.Database.GetReportByScreenshotHash(imageHashB), Is.Null);
+            Assert.That(context.Database.GetTotalGriefReportCount(), Is.Zero);
+        }
+        else
+        {
+            Assert.That(context.Database.GetTotalGriefReportCount(), Is.EqualTo(2));
+            Assert.That(context.Database.GetPhotoByAnyHash(imageHashA, imageHashA, imageHashA, null), Is.Null);
+            Assert.That(context.Database.GetPhotoByAnyHash(imageHashB, imageHashB, imageHashB, null), Is.Null);
+            Assert.That(context.Database.GetReportByScreenshotHash(imageHashA), Is.Not.Null);
+            Assert.That(context.Database.GetReportByScreenshotHash(imageHashB), Is.Not.Null);
+            Assert.That(context.Database.GetTotalPhotoCount(), Is.Zero);
+        }
     }
 }

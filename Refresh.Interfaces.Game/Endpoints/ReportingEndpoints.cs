@@ -90,6 +90,13 @@ public class ReportingEndpoints : EndpointGroup
 
         if (user.RedirectGriefReportsToPhotos)
         {
+            // Don't allow duplicate photos via this endpoint
+            if (database.GetPhotoByAnyHash(jpegHash, jpegHash, jpegHash, null) != null)
+            {
+                database.AddErrorNotification("Report to Photo redirection failed", "The photo already exists on the server", user);
+                return BadRequest;
+            }
+
             // Since we are redirecting to GamePhotos, enforce our photo limit
             EntityUploadRateLimitProperties uploadLimit = user.GetRolePermissionsForUser(config).PhotoUploadRateLimit;
             if (uploadLimit.Enabled)
@@ -140,6 +147,13 @@ public class ReportingEndpoints : EndpointGroup
             }
         
             return OK; // just upload photo
+        }
+
+        // Don't allow reports with duplicate screenshot either
+        if (database.GetReportByScreenshotHash(jpegHash) != null)
+        {
+            database.AddErrorNotification("Grief report upload failed", "A report with this screenshot already exists on the server", user);
+            return BadRequest;
         }
         
         // create report //
