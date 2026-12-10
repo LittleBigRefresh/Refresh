@@ -192,7 +192,7 @@ public class AuthenticationEndpoints : EndpointGroup
         // PSP is invulnerable to most exploits as it does not support multiplayer nor scripting.
         if (config.EnforcePatchwork &&
             game != TokenGame.LittleBigPlanetPSP &&
-            !context.IsPatchworkVersionValid(config.RequiredPatchworkMajorVersion, config.RequiredPatchworkMinorVersion))
+            !context.IsPatchworkVersionValid(config.RequiredPatchworkMajorVersion, config.RequiredPatchworkMinorVersion, config.AllowJoinKeylessPatchwork))
         {
             database.AddLoginFailNotification("The server detected you are not using the latest version of Patchwork. Please update or install it.", user);
             context.Logger.LogWarning(BunkumCategory.Authentication, $"{ticket.Username}'s Patchwork version is invalid: {context.RequestHeaders["User-Agent"]}");

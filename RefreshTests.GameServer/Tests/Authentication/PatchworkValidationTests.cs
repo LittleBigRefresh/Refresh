@@ -27,6 +27,19 @@ public class PatchworkValidationTests
     [TestCase(false, "PatchworkLBPV 1.0 asdf", 1, 0)]
     [TestCase(false, "PatchworkLBP1 1.0 asdf", 1, 0)]
     [TestCase(false, "PatchworkLBPV 1.0", 1, 0)]
+    // non-Vita builds must carry nothing after the version
+    [TestCase(false, "PatchworkLBP2 1.0 asdf", 1, 0)]
+    [TestCase(false, "PatchworkLBP3 1.0 libhttp/3.74 (PS Vita)", 1, 0)]
+    // the " NK" (no join key) marker is accepted only when the server opts in
+    [TestCase(true, "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)", 1, 0, true)]
+    [TestCase(true, "PatchworkLBP2 1.0 NK", 1, 0, true)]
+    [TestCase(true, "PatchworkLBP1 1.0 NK", 1, 0, true)]
+    // ...and still rejected when the toggle is off (the default)
+    [TestCase(false, "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)", 1, 0, false)]
+    [TestCase(false, "PatchworkLBP2 1.0 NK", 1, 0, false)]
+    // NK must not let anything else through, even when enabled
+    [TestCase(false, "PatchworkLBPV 1.0 NK asdf", 1, 0, true)]
+    [TestCase(false, "PatchworkLBPV 1.0 NK libhttp/4.20 (PS4)", 1, 0, true)]
     // invalid user agents
     [TestCase(false, "blah", 1, 0)]
     [TestCase(false, "Patchwork 1.0", 1, 0)]
@@ -34,8 +47,8 @@ public class PatchworkValidationTests
     [TestCase(false, "LBPPSP CLIENT", 1, 0)]
     [TestCase(false, "MM CHTTPClient LBP2 1.33", 1, 0)]
     [TestCase(false, "MM CHTTPClient LBP2 1.0", 1, 0)]
-    public void PatchworkVersionValidates(bool expected, string userAgent, int major, int minor)
+    public void PatchworkVersionValidates(bool expected, string userAgent, int major, int minor, bool allowNoJoinKeyMarker = false)
     {
-        Assert.That(RequestContextExtensions.IsPatchworkVersionValid(userAgent, major, minor), Is.EqualTo(expected));
+        Assert.That(RequestContextExtensions.IsPatchworkVersionValid(userAgent, major, minor, allowNoJoinKeyMarker), Is.EqualTo(expected));
     }
 }

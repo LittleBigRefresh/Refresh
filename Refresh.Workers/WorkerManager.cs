@@ -48,9 +48,10 @@ public class WorkerManager
 
     public void RunWorkCycle()
     {
+        using GameDatabaseContext database = this._databaseProvider.GetContext();
         WorkContext context = new()
         {
-            Database = this._databaseProvider.GetContext(),
+            Database = database,
             Logger = this._logger,
             DataStore = this._dataStore,
             TimeProvider = this._timeProvider,
@@ -92,15 +93,11 @@ public class WorkerManager
         }
         
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (now - this._lastContactUpdate < 5000) 
-        {
-            context.Database.Dispose();
+        if (now - this._lastContactUpdate < 5000)
             return;
-        }
 
         this._lastContactUpdate = now;
         bool updated = context.Database.MarkWorkerContacted(this._workerId);
-        context.Database.Dispose();
 
         if (!updated)
         {
@@ -111,7 +108,7 @@ public class WorkerManager
 
     public void RemoveUnusedJobStates()
     {
-        GameDatabaseContext database = this._databaseProvider.GetContext();
+        using GameDatabaseContext database = this._databaseProvider.GetContext();
         string[] jobsFromWorkerManager = this._jobs.Select(j => j.GetType().Name).ToArray();
         string[] jobsFromDatabase = database.GetAllJobIds(WorkerClass.Refresh).ToArray();
         
@@ -124,7 +121,6 @@ public class WorkerManager
             }
         }
         database.SaveChanges();
-        database.Dispose();
     }
 
     public void Start()
