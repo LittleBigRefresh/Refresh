@@ -251,6 +251,7 @@ public class ReportingEndpointsTests : GameServerTest
         GameLevel level = context.CreateLevel(user);
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
@@ -306,6 +307,7 @@ public class ReportingEndpointsTests : GameServerTest
         GameLevel level = context.Database.GetStoryLevelById(100000);
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
@@ -360,6 +362,7 @@ public class ReportingEndpointsTests : GameServerTest
         user.RedirectGriefReportsToPhotos = true;
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
@@ -414,6 +417,7 @@ public class ReportingEndpointsTests : GameServerTest
         user.RedirectGriefReportsToPhotos = true;
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
