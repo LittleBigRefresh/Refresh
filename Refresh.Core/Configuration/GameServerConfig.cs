@@ -10,7 +10,7 @@ public class GameServerConfig : Config
 {
     public override int CurrentConfigVersion => 29;
     public override int Version { get; set; } = 0;
-    
+
     protected override void Migrate(int oldVer, dynamic oldConfig)
     {
         // In version 27, various (mostly already role-specific) perms, like blocked assets and read-only mode, were moved to dedicated child objects,
@@ -115,7 +115,7 @@ public class GameServerConfig : Config
             this.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.TimeSpanHours;
             this.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.LevelQuota;
         }
-        
+
         // In version 29, the NewUser role and its related config options
         // (NewUserPermissions and HoursUntilNewAccountNoLongerNew) were added.
         // At this point, NormalUserPermissions will already be fully migrated, so we can just copy it.
@@ -148,7 +148,7 @@ public class GameServerConfig : Config
     /// instead of NormalUserPermissions, which you can freely configure in this config.
     /// </summary>
     public int HoursUntilNewAccountNoLongerNew { get; set; } = 24 * 7; // TODO should we think of a better name?
-    
+
     public bool AllowUsersToUseIpAuthentication { get; set; } = false;
     public bool PermitPsnLogin { get; set; } = true;
     public bool PermitRpcnLogin { get; set; } = true;
@@ -167,12 +167,19 @@ public class GameServerConfig : Config
     /// The minimum required major version of Patchwork on the client to be able to connect.
     /// </summary>
     public int RequiredPatchworkMajorVersion { get; set; } = 1;
-    
+
     /// <summary>
     /// The minimum required minor version of Patchwork on the client to be able to connect.
     /// </summary>
     public int RequiredPatchworkMinorVersion { get; set; } = 0;
-    
+
+    /// <summary>
+    /// Whether to accept Patchwork clients whose User-Agent carries the " NK" (no join key) marker,
+    /// which Patchwork appends when lobby passwords are disabled (e.g. "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)").
+    /// When false, those clients fail the Patchwork version check, preserving the previous behaviour.
+    /// </summary>
+    public bool AllowNoJoinKeyPatchworkUserAgent { get; set; } = false;
+
     public bool UseTicketVerification { get; set; } = true;
     public bool RegistrationEnabled { get; set; } = true;
     public string InstanceName { get; set; } = "Refresh";
@@ -190,7 +197,7 @@ public class GameServerConfig : Config
     /// </summary>
     public string GameConfigStorageUrl { get; set; } = "https://refresh.example.com/lbp";
     public bool AllowInvalidTextureGuids { get; set; } = false;
-    
+
     /// <summary>
     /// Whether to print the room state whenever a `FindBestRoom` match returns no results
     /// </summary>
