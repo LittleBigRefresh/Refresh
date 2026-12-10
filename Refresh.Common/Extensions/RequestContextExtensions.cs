@@ -34,17 +34,17 @@ public static class RequestContextExtensions
     public static bool IsApi(this RequestContext context) => context.Url.AbsolutePath.StartsWith("/api/");
 
     [Pure]
-    public static bool IsPatchworkVersionValid(this RequestContext context, int requiredMajor, int requiredMinor)
+    public static bool IsPatchworkVersionValid(this RequestContext context, int requiredMajor, int requiredMinor, bool allowNoJoinKeyMarker = false)
     {
         ReadOnlySpan<char> userAgent = context.RequestHeaders.Get("User-Agent").AsSpan();
         if (userAgent.IsEmpty)
             return false;
 
-        return IsPatchworkVersionValid(userAgent, requiredMajor, requiredMinor);
+        return IsPatchworkVersionValid(userAgent, requiredMajor, requiredMinor, allowNoJoinKeyMarker);
     }
 
     [Pure]
-    public static bool IsPatchworkVersionValid(ReadOnlySpan<char> userAgent, int requiredMajor, int requiredMinor)
+    public static bool IsPatchworkVersionValid(ReadOnlySpan<char> userAgent, int requiredMajor, int requiredMinor, bool allowNoJoinKeyMarker = false)
     {
         // example: PatchworkLBP2 1.0
         const string namePrefix = "PatchworkLBP";
@@ -59,22 +59,35 @@ public static class RequestContextExtensions
         if (gameVersion is not '1' and not '2' and not '3' and not 'V')
             return false;
 
-        // HTTP library on Vita adds extra data. Handle that scenario here
-        // example: PatchworkLBPV 1.0 libhttp/3.74 (PS Vita)
-        // I believe LBP3 PS4 also might do this, but we don't support that and I don't know the format.
-        ReadOnlySpan<char> versionString = userAgent[versionPos..];
+        // The version is the first space-delimited token; everything after it is a platform-specific
+        // trailer (empty on PS3, " libhttp/3.74 (PS Vita)" on Vita).
+        ReadOnlySpan<char> afterName = userAgent[versionPos..];
+        int spaceIndex = afterName.IndexOf(' ');
+        ReadOnlySpan<char> versionString = spaceIndex == -1 ? afterName : afterName[..spaceIndex];
+        ReadOnlySpan<char> trailer = spaceIndex == -1 ? ReadOnlySpan<char>.Empty : afterName[spaceIndex..];
+
+        // Patchwork appends " NK" (no join key) right after the version when lobby passwords are
+        // disabled, e.g. "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)" or "PatchworkLBP2 1.0 NK".
+        // Reject those clients unless the server opts in; if it does, drop the marker and validate
+        // the rest as if it were never there.
+        if (trailer.StartsWith(" NK"))
+        {
+            if (!allowNoJoinKeyMarker)
+                return false;
+
+            trailer = trailer[3..];
+        }
+
         if (gameVersion == 'V')
         {
-            int spaceIndex = versionString.IndexOf(' ');
-            if (spaceIndex == -1)
+            // the Vita's HTTP library appends e.g. " libhttp/3.74 (PS Vita)"
+            if (!trailer.StartsWith(" libhttp/") || !trailer.EndsWith(" (PS Vita)"))
                 return false;
-
-            versionString = versionString[..spaceIndex];
-
-            // validate libhttp string
-            ReadOnlySpan<char> libraryVersion = userAgent[(versionPos + spaceIndex)..];
-            if (!libraryVersion.StartsWith(" libhttp/") || !libraryVersion.EndsWith(" (PS Vita)"))
-                return false;
+        }
+        else if (!trailer.IsEmpty)
+        {
+            // non-Vita builds must carry nothing after the version
+            return false;
         }
 
         // does the version string parse out?
