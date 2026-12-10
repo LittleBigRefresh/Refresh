@@ -8,7 +8,7 @@ namespace Refresh.Core.Configuration;
 [SuppressMessage("ReSharper", "RedundantDefaultMemberInitializer")]
 public class GameServerConfig : Config
 {
-    public override int CurrentConfigVersion => 29;
+    public override int CurrentConfigVersion => 30;
     public override int Version { get; set; } = 0;
 
     protected override void Migrate(int oldVer, dynamic oldConfig)
@@ -178,7 +178,7 @@ public class GameServerConfig : Config
     /// which Patchwork appends when lobby passwords are disabled (e.g. "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)").
     /// When false, those clients fail the Patchwork version check, preserving the previous behaviour.
     /// </summary>
-    public bool AllowNoJoinKeyPatchworkUserAgent { get; set; } = false;
+    public bool AllowJoinKeylessPatchwork { get; set; } = false;
 
     public bool UseTicketVerification { get; set; } = true;
     public bool RegistrationEnabled { get; set; } = true;
