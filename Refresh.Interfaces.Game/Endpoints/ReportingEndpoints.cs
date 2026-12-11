@@ -9,7 +9,13 @@ using Refresh.Common.Time;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
+using Refresh.Core.Services;
+using Refresh.Core.Importing;
+using Refresh.Core.Helpers;
+using Refresh.Core.Types.Assets.Validation;
+using Refresh.Core.Types.Data;
 using Refresh.Database;
+using Refresh.Database.Models;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Photos;
@@ -27,7 +33,7 @@ public class ReportingEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.GameUploadGriefReport)]
     public Response UploadReport(RequestContext context, GameDatabaseContext database, SerializedGriefReport body, GameUser user,
-        IDateTimeProvider time, Token token, GameServerConfig config)
+        IDateTimeProvider time, Token token, GameServerConfig config, DataContext dataContext, AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -60,10 +66,55 @@ public class ReportingEndpoints : EndpointGroup
         if (body.Players is { Length: > 4 } || body.ScreenElements is { Player.Length: > 4 })
             // Return OK on PSP, since if we dont, it will error when trying to access the community moon and soft-lock the save file
             return context.IsPSP() ? OK : BadRequest;
-
         
+        // Ensure the image has been uploaded and is valid.
+        // If this is a photo redirect, also use AIPI, otherwise don't, because the user shouldn't be punished because of AIPI
+        // finding something forbidden in their report screenshot. No need to validate level hashes.
+        ValidatedAssetResult photoResult = ResourceValidationHelper.ValidateReference(new(jpegHash, dataContext, importer,
+            user.RedirectGriefReportsToPhotos ? aipi : null)
+        {
+            MayBeBlank = false,
+            MayBeGuid = false,
+            MustBeTexture = true,
+            AssetContextTypeStr = "report screenshot",
+            MustBeInDataStoreIfHash = true // TODO LBP1 beta builds upload reports before dependencies, handle that case
+        }, context.Logger);
+
+        jpegHash = photoResult.NewAssetRef;
+
+        if (photoResult.Status != OK)
+        {
+            if (photoResult.ErrorMessage != null) database.AddErrorNotification("Grief report upload failed", photoResult.ErrorMessage, user);
+            return photoResult.Status;
+        }
+
         if (user.RedirectGriefReportsToPhotos)
         {
+            // Don't allow duplicate photos via this endpoint
+            if (database.GetPhotoByAnyHash(jpegHash, jpegHash, jpegHash, null) != null)
+            {
+                database.AddErrorNotification("Report to Photo redirection failed", "The photo already exists on the server", user);
+                return BadRequest;
+            }
+
+            // Since we are redirecting to GamePhotos, enforce our photo limit
+            EntityUploadRateLimitProperties uploadLimit = user.GetRolePermissionsForUser(config).PhotoUploadRateLimit;
+            if (uploadLimit.Enabled)
+            {
+                TimeSpan? rateLimitExpiresIn = database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadLimit.UploadQuota);
+                if (rateLimitExpiresIn != null)
+                {
+                    dataContext.Database.AddErrorNotification
+                    (
+                        "Report to Photo redirection failed",
+                        $"You have uploaded too many photos recently! Your limit is {uploadLimit.UploadQuota} photos per {uploadLimit.TimeSpanHours} hours. " +
+                        $"Try again in {rateLimitExpiresIn.Value.Hours} hours and {rateLimitExpiresIn.Value.Minutes} minutes.", 
+                        user
+                    );
+                    return Unauthorized;
+                }
+            }
+
             List<SerializedPhotoSubject> subjects = new();
             if (body.Players != null)
                 subjects.AddRange(body.Players.Select(player => new SerializedPhotoSubject
@@ -89,8 +140,20 @@ public class ReportingEndpoints : EndpointGroup
                 },
                 PhotoSubjects = subjects,
             }, subjects, user, level);
+
+            if (uploadLimit.Enabled)
+            {
+                database.IncrementUploadRateLimitForEntity(user, GameDatabaseEntity.Photo, uploadLimit.TimeSpanHours);
+            }
         
             return OK; // just upload photo
+        }
+
+        // Don't allow reports with duplicate screenshot either
+        if (database.GetReportByScreenshotHash(jpegHash) != null)
+        {
+            database.AddErrorNotification("Grief report upload failed", "A report with this screenshot already exists on the server", user);
+            return BadRequest;
         }
         
         // create report //
