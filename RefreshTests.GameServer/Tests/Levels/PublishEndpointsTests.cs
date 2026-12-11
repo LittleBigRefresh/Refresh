@@ -1,5 +1,7 @@
 using Refresh.Common.Constants;
+using Refresh.Common.Helpers;
 using Refresh.Core.Configuration;
+using Refresh.Core.Services;
 using Refresh.Database.Query;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
@@ -15,6 +17,7 @@ using Refresh.Interfaces.Game.Types.Levels;
 using System.Security.Cryptography;
 using System.Text;
 using System.Net;
+using System.Reflection;
 using Refresh.Database.Models.Assets;
 using Bunkum.Core.Storage;
 
@@ -24,6 +27,8 @@ public class PublishEndpointsTests : GameServerTest
 {
     private const string TEST_ASSET_HASH = "acddf3f9251c1ddb675ad81ba34ba16135b54aca";
     private const string TEST_MISSING_ASSET_HASH = "acddf3f9251c1ddb675ad81ba34ba16135b54acb";
+
+    private static readonly byte[] TestPng = ResourceHelper.ReadResource("RefreshTests.GameServer.Resources.1x1.png", Assembly.GetExecutingAssembly());
 
     private string UploadLevelAsset(IDataStore dataStore)
     {
@@ -410,6 +415,35 @@ public class PublishEndpointsTests : GameServerTest
         
         message = client.PostAsync("/lbp/publish", new StringContent(level.AsXML())).Result;
         Assert.That(message.StatusCode, Is.EqualTo(Unauthorized));
+    }
+    
+    [Test]
+    public void CantPublishLevelWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        ReadOnlySpan<byte> data = "TEX "u8;
+        string hash = BitConverter.ToString(SHA1.HashData(data)).Replace("-", "").ToLower();
+
+        context.GetDataStore().WriteToStore(hash, data);
+        context.GetDataStore().WriteToStore("png/" + hash, TestPng); // pretend that our test PNG is the conversion of our test TEX
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+        
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, user);
+
+        GameLevelRequest level = new()
+        {
+            Title = "67",
+            IconHash = hash,
+            RootResource = this.UploadLevelAsset(context.GetDataStore()),
+        };
+
+        HttpResponseMessage message = client.PostAsync("/lbp/startPublish", new StringContent(level.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(UnprocessableContent));
+        
+        message = client.PostAsync("/lbp/publish", new StringContent(level.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(UnprocessableContent));
     }
 
     [Test]

@@ -1,3 +1,5 @@
+using System.Reflection;
+using Refresh.Common.Helpers;
 using Refresh.Database.Models.Users;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes;
 using RefreshTests.GameServer.Extensions;
@@ -10,6 +12,7 @@ using Refresh.Common.Constants;
 using Refresh.Common.Extensions;
 using Refresh.Database.Models.Assets;
 using Refresh.Core.Configuration;
+using Refresh.Core.Services;
 using Refresh.Database.Models;
 using System.Net;
 
@@ -18,6 +21,7 @@ namespace RefreshTests.GameServer.Tests.ApiV3;
 public class PlaylistApiTests : GameServerTest
 {
     private const string TEST_IMAGE_HASH = "0ec63b140374ba704a58fa0c743cb357683313dd";
+    private static readonly byte[] TestAsset = ResourceHelper.ReadResource("RefreshTests.GameServer.Resources.1x1.png", Assembly.GetExecutingAssembly());
 
     [Test]
     public void CreateAndUpdatePlaylist()
@@ -180,27 +184,17 @@ public class PlaylistApiTests : GameServerTest
     }
 
     [Test]
-    [TestCase("", true, false)]
-    [TestCase("0", true, false)]
-    [TestCase("lul", false, false)]
-    [TestCase(TEST_IMAGE_HASH, true, true)]
-    [TestCase("gg", false, false)]
-    [TestCase("g67", false, false)]
-    [TestCase("g1000035", true, false)]
-    public void TestPlaylistIcons(string icon, bool success, bool isRemoteAsset)
+    [TestCase("", true)]
+    [TestCase("0", true)]
+    [TestCase("lul", false)]
+    [TestCase("gg", false)]
+    [TestCase("g67", false)]
+    [TestCase("g18473", true)]
+    public void TestPlaylistIcons(string icon, bool success)
     {
         using TestContext context = this.GetServer();
         GameUser user = context.CreateUser();
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
-
-        if (isRemoteAsset)
-        {
-            context.Database.AddAssetToDatabase(new()
-            {
-                AssetHash = icon,
-                AssetType = GameAssetType.Png,
-            });
-        }
         
         // Create
         ApiPlaylistCreationRequest request = new()
@@ -222,6 +216,172 @@ public class PlaylistApiTests : GameServerTest
             Assert.That(response!.Data, Is.Not.Null);
             Assert.That(response.Data!.IconHash, Is.EqualTo(icon.IsBlankHash() ? "0" : icon));
         }
+    }
+
+    [Test]
+    public void CannotCreatePlaylistWithNonexistentIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.Database.Refresh();
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Create
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PostData<ApiGamePlaylistResponse>($"/api/v3/playlists", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(NotFound));
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotCreatePlaylistWithDisallowedIcon(bool writeToStore)
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.Database.DisallowAsset(TEST_IMAGE_HASH, GameAssetType.Png, "hi");
+        context.Database.Refresh();
+
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        }
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Create
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PostData<ApiGamePlaylistResponse>($"/api/v3/playlists", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(Unauthorized));
+    }
+
+    [Test]
+    public void CannotCreatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Create
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PostData<ApiGamePlaylistResponse>($"/api/v3/playlists", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(UnprocessableContent));
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithNonexistentIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "hi");
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Update
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PatchData<ApiGamePlaylistResponse>($"/api/v3/playlists/id/{playlist.PlaylistId}", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(NotFound));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.Not.EqualTo(TEST_IMAGE_HASH));
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotUpdatePlaylistWithDisallowedIcon(bool writeToStore)
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "hi");
+
+        context.Database.DisallowAsset(TEST_IMAGE_HASH, GameAssetType.Png, "hi");
+        context.Database.Refresh();
+
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        }
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Update
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PatchData<ApiGamePlaylistResponse>($"/api/v3/playlists/id/{playlist.PlaylistId}", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(Unauthorized));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.Not.EqualTo(TEST_IMAGE_HASH));
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "hi");
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Update
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PatchData<ApiGamePlaylistResponse>($"/api/v3/playlists/id/{playlist.PlaylistId}", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(UnprocessableContent));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.Not.EqualTo(TEST_IMAGE_HASH));
     }
 
     [Test]

@@ -1,8 +1,12 @@
 using System.Net;
+using System.Reflection;
+using Refresh.Common.Helpers;
 using Refresh.Common.Constants;
 using Refresh.Core.Configuration;
+using Refresh.Core.Services;
 using Refresh.Database;
 using Refresh.Database.Models;
+using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Playlists;
 using Refresh.Database.Models.Users;
@@ -16,6 +20,9 @@ public class PlaylistUploadTests : GameServerTest
     private const string ValidIconGuid = "g18451"; // star sticker
     private const string InvalidIconGuid = "g1087"; // sackboy model
     private const string IconHash = "9488801db61c5313db3bb15db7d66fd26df7e789"; // hash of "TEX "
+
+    private const string TEST_IMAGE_HASH = "0ec63b140374ba704a58fa0c743cb357683313dd";
+    private static readonly byte[] TestAsset = ResourceHelper.ReadResource("RefreshTests.GameServer.Resources.1x1.png", Assembly.GetExecutingAssembly());
 
     [Test]
     public void CreateAndUpdateLbp1Playlist()
@@ -315,27 +322,20 @@ public class PlaylistUploadTests : GameServerTest
     }
 
     [Test]
-    [TestCase("", false, false)]
-    [TestCase("0", true, false)]
-    [TestCase(ValidIconGuid, true, false)]
-    [TestCase(InvalidIconGuid, false, false)]
-    [TestCase("hi", false, false)]
-    [TestCase(IconHash, false, false)]
-    [TestCase(IconHash, true, true)]
-    public void ValidatePlaylistIcon(string iconHash, bool isValid, bool uploadAsset)
+    [TestCase("0", true)]
+    [TestCase("lul", false)]
+    [TestCase("gg", false)]
+    [TestCase("g67", false)]
+    [TestCase("g18473", true)]
+    public void ValidatePlaylistIcon(string iconHash, bool isValid)
     {
         using TestContext context = this.GetServer();
         GameUser user = context.CreateUser();
 
+        // Create root playlist, so our creation request doesn't end up creating root itself
+        context.Database.CreateRootPlaylist(user);
         HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
 
-        // If this is a server asset, upload it
-        if (uploadAsset)
-        {
-            HttpResponseMessage assetMessage = client.PostAsync($"/lbp/upload/{iconHash}", new ReadOnlyMemoryContent("TEX "u8.ToArray())).Result;
-            Assert.That(assetMessage.StatusCode, Is.EqualTo(OK));
-        }
-        
         // Create playlist
         SerializedLbp1Playlist request = new()
         {
@@ -346,18 +346,205 @@ public class PlaylistUploadTests : GameServerTest
         };
 
         HttpResponseMessage message = client.PostAsync("/lbp/createPlaylist", new StringContent(request.AsXML())).Result;
-        Assert.That(message.StatusCode, Is.EqualTo(OK));
+        Assert.That(message.StatusCode, Is.EqualTo(isValid ? OK : BadRequest));
 
-        SerializedLbp1Playlist response = message.Content.ReadAsXML<SerializedLbp1Playlist>();
-        Assert.That(response.Icon, Is.EqualTo(isValid ? iconHash : "0"));
+        if (isValid)
+        {
+            SerializedLbp1Playlist response = message.Content.ReadAsXML<SerializedLbp1Playlist>();
+            Assert.That(response.Icon, Is.EqualTo(iconHash));
+        }
 
-        // Now update
-        message = client.PostAsync($"/lbp/setPlaylistMetaData/{response.Id}", new StringContent(request.AsXML())).Result;
-        Assert.That(message.StatusCode, Is.EqualTo(OK));
+        context.Database.Refresh();
+        Assert.That(context.Database.GetTotalPlaylistsByAuthor(user), Is.EqualTo(isValid ? 1 : 0));
 
-        GamePlaylist? updated = context.Database.GetPlaylistById(response.Id);
+        // Now update on a different playlist
+        GamePlaylist playlist = context.CreatePlaylist(user, "cool");
+
+        message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(isValid ? OK : BadRequest));
+
+        context.Database.Refresh();
+
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
         Assert.That(updated, Is.Not.Null);
-        Assert.That(updated!.IconHash, Is.EqualTo(isValid ? iconHash : "0"));
+        Assert.That(updated!.IconHash, Is.EqualTo(isValid ? iconHash : GameDatabaseContext.DefaultPlaylistIcon));
+    }
+
+    [Test]
+    public void CannotCreatePlaylistWithNonexistentIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.Database.Refresh();
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, user);
+        
+        // Create
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "",
+            Icon = TEST_IMAGE_HASH,
+            Description = "",
+            Location = new GameLocation(),
+        };
+        HttpResponseMessage message = client.PostAsync("/lbp/createPlaylist", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(NotFound));
+        Assert.That(context.Database.GetTotalPlaylistsByAuthor(user), Is.Zero);
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotCreatePlaylistWithDisallowedIcon(bool writeToStore)
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.Database.DisallowAsset(TEST_IMAGE_HASH, GameAssetType.Texture, "hi");
+        context.Database.Refresh();
+
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        }
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = TEST_IMAGE_HASH,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/createPlaylist", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(Unauthorized));
+        Assert.That(context.Database.GetTotalPlaylistsByAuthor(user), Is.Zero);
+    }
+
+    [Test]
+    public void CannotCreatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = TEST_IMAGE_HASH,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/createPlaylist", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(UnprocessableContent));
+        Assert.That(context.Database.GetTotalPlaylistsByAuthor(user), Is.Zero);
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithNonexistentIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "cool");
+
+        context.Database.Refresh();
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = TEST_IMAGE_HASH,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(NotFound));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(GameDatabaseContext.DefaultPlaylistIcon));
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotUpdatePlaylistWithDisallowedIcon(bool writeToStore)
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "cool");
+
+        context.Database.DisallowAsset(TEST_IMAGE_HASH, GameAssetType.Texture, "hi");
+        context.Database.Refresh();
+
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        }
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = TEST_IMAGE_HASH,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(Unauthorized));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(GameDatabaseContext.DefaultPlaylistIcon));
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "cool");
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = TEST_IMAGE_HASH,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(UnprocessableContent));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(GameDatabaseContext.DefaultPlaylistIcon));
     }
 
     [Test]

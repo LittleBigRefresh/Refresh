@@ -4,6 +4,8 @@ using Bunkum.Core.Endpoints;
 using Bunkum.Protocols.Http;
 using Refresh.Common.Constants;
 using Refresh.Core.Types.Data;
+using Refresh.Database.Models;
+using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Playlists;
 using Refresh.Database.Models.Users;
@@ -11,20 +13,36 @@ using Refresh.Interfaces.APIv3.Endpoints.ApiTypes;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes.Errors;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Playlists;
-using Refresh.Interfaces.APIv3.Extensions;
 using Refresh.Core.Configuration;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
-using Refresh.Database.Models;
 using Refresh.Common.Exceptions;
+using Refresh.Core.Types.Assets.Validation;
+using Refresh.Core.Helpers;
+using Refresh.Core.Importing;
+using Refresh.Core.Services;
 
 namespace Refresh.Interfaces.APIv3.Endpoints;
 
 public class PlaylistApiEndpoints : EndpointGroup
 {
-    private ApiError? ValidatePlaylist(ApiPlaylistCreationRequest body, DataContext dataContext)
+    private ApiError? ValidatePlaylist(ApiPlaylistCreationRequest body, DataContext dataContext, AssetImporter importer, AipiService? aipi)
     {
-        (body.Icon, ApiError? iconError) = body.Icon.ValidateIcon(dataContext);
-        if (iconError != null) return iconError;
+        // Validate icon if given
+        if (body.Icon != null)
+        {
+            ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.Icon, dataContext, importer, aipi)
+            {
+                MustBeTexture = true,
+                AssetContextTypeStr = "icon",
+                GameToUseIn = TokenGame.LittleBigPlanet1, // icons are only shown in LBP1 and over API
+            }, dataContext.Logger);
+            body.Icon = iconResult.NewAssetRef;
+            
+            if (iconResult.Status != OK)
+            {
+                return new ApiError(iconResult.ErrorMessage ?? "There was an issue with your playlist icon", iconResult.Status);
+            }
+        }
 
         // Trim name and description
         if (body.Name != null && body.Name.Length > UgcLimits.TitleLimit) 
@@ -55,7 +73,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocQueryParam("parentId", "If set, the new playlist will be added to the playlist specified by ID here instead of the root playlist. "
         + "If the specified playlist doesn't exist or is not owned by the user calling this endpoint, nothing will happen.")]
     public ApiResponse<ApiGamePlaylistResponse> CreatePlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, ApiPlaylistCreationRequest body, GameServerConfig config)
+        GameUser user, ApiPlaylistCreationRequest body, GameServerConfig config, AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -74,7 +92,7 @@ public class PlaylistApiEndpoints : EndpointGroup
             }
         }
 
-        ApiError? error = this.ValidatePlaylist(body, dataContext);
+        ApiError? error = this.ValidatePlaylist(body, dataContext, importer, aipi);
         if (error != null) return error;
 
         string? parentIdStr = context.QueryString.Get("parentId");
@@ -117,7 +135,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.InvalidTextureGuidErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistMetadata)]
     public ApiResponse<ApiGamePlaylistResponse> UpdatePlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, ApiPlaylistCreationRequest body, int id, GameServerConfig config)
+        GameUser user, ApiPlaylistCreationRequest body, int id, GameServerConfig config, AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -128,7 +146,7 @@ public class PlaylistApiEndpoints : EndpointGroup
         if (user.UserId != playlist.PublisherId) 
             return ApiValidationError.NoPlaylistEditPermissionError;
 
-        ApiError? error = this.ValidatePlaylist(body, dataContext);
+        ApiError? error = this.ValidatePlaylist(body, dataContext, importer, aipi);
         if (error != null) return error;
 
         playlist = dataContext.Database.UpdatePlaylist(playlist, body);
