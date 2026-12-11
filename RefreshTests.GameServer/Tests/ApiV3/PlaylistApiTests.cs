@@ -12,6 +12,7 @@ using Refresh.Common.Constants;
 using Refresh.Common.Extensions;
 using Refresh.Database.Models.Assets;
 using Refresh.Core.Configuration;
+using Refresh.Core.Services;
 using Refresh.Database.Models;
 using System.Net;
 
@@ -269,7 +270,28 @@ public class PlaylistApiTests : GameServerTest
         Assert.That(response.Error!.StatusCode, Is.EqualTo(Unauthorized));
     }
 
-    // TODO AIPI tests
+    [Test]
+    public void CannotCreatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Create
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PostData<ApiGamePlaylistResponse>($"/api/v3/playlists", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(UnprocessableContent));
+    }
 
     [Test]
     public void CannotUpdatePlaylistWithNonexistentIcon()
@@ -326,6 +348,35 @@ public class PlaylistApiTests : GameServerTest
         Assert.That(response, Is.Not.Null);
         Assert.That(response!.Error, Is.Not.Null);
         Assert.That(response.Error!.StatusCode, Is.EqualTo(Unauthorized));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.Not.EqualTo(TEST_IMAGE_HASH));
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "hi");
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+        
+        // Update
+        ApiPlaylistCreationRequest request = new()
+        {
+            Icon = TEST_IMAGE_HASH
+        };
+        ApiResponse<ApiGamePlaylistResponse>? response = client.PatchData<ApiGamePlaylistResponse>($"/api/v3/playlists/id/{playlist.PlaylistId}", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response.Error!.StatusCode, Is.EqualTo(UnprocessableContent));
 
         // Ensure DB entity wasn't actually touched
         GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);

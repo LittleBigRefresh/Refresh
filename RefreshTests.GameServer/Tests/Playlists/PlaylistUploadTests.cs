@@ -3,6 +3,7 @@ using System.Reflection;
 using Refresh.Common.Helpers;
 using Refresh.Common.Constants;
 using Refresh.Core.Configuration;
+using Refresh.Core.Services;
 using Refresh.Database;
 using Refresh.Database.Models;
 using Refresh.Database.Models.Assets;
@@ -426,6 +427,31 @@ public class PlaylistUploadTests : GameServerTest
     }
 
     [Test]
+    public void CannotCreatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = TEST_IMAGE_HASH,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/createPlaylist", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(UnprocessableContent));
+        Assert.That(context.Database.GetTotalPlaylistsByAuthor(user), Is.Zero);
+    }
+
+    [Test]
     public void CannotUpdatePlaylistWithNonexistentIcon()
     {
         using TestContext context = this.GetServer();
@@ -484,6 +510,36 @@ public class PlaylistUploadTests : GameServerTest
 
         HttpResponseMessage message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
         Assert.That(message.StatusCode, Is.EqualTo(Unauthorized));
+
+        // Ensure DB entity wasn't actually touched
+        GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(GameDatabaseContext.DefaultPlaylistIcon));
+    }
+
+    [Test]
+    public void CannotUpdatePlaylistWithAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GamePlaylist playlist = context.CreatePlaylist(user, "cool");
+
+        context.GetDataStore().WriteToStore(TEST_IMAGE_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_IMAGE_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        
+        SerializedLbp1Playlist request = new()
+        {
+            Name = "hi",
+            Icon = TEST_IMAGE_HASH,
+            Description = "DESCRIPTION",
+            Location = new GameLocation(),
+        };
+
+        HttpResponseMessage message = client.PostAsync($"/lbp/setPlaylistMetaData/{playlist.PlaylistId}", new StringContent(request.AsXML())).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(UnprocessableContent));
 
         // Ensure DB entity wasn't actually touched
         GamePlaylist? updated = context.Database.GetPlaylistById(playlist.PlaylistId);
