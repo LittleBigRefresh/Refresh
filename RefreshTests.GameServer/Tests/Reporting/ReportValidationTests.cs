@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text;
 using System.Security.Cryptography;
 using Refresh.Common.Helpers;
+using Refresh.Core.Services;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
 using Refresh.Database.Models.Users;
@@ -89,7 +90,9 @@ public class ReportValidationTests : GameServerTest
     }
 
     [Test]
-    public void CannotUploadGriefReportWithDisallowedPhoto()
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotUploadGriefReportWithDisallowedPhoto(bool writeToStore)
     {
         using TestContext context = this.GetServer();
         GameUser user = context.CreateUser();
@@ -102,15 +105,18 @@ public class ReportValidationTests : GameServerTest
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
 
-        //Upload our """photo"""
-        HttpResponseMessage response = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
-        Assert.That(response.StatusCode, Is.EqualTo(OK));
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+        }
 
         // Disallow now, because we block uploads of disallowed assets too
         context.Database.DisallowAsset(TEST_ASSET_HASH, GameAssetType.Png, "cringe");
         SerializedGriefReport report = context.CreateGriefReport(TEST_ASSET_HASH, level, []);
         
-        response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
         Assert.That(response.StatusCode, Is.EqualTo(Unauthorized));
 
         context.Database.Refresh();
@@ -123,7 +129,30 @@ public class ReportValidationTests : GameServerTest
     [Test]
     public void OnlyUseAipiOnReportPhotoIfRedirect()
     {
-        // TODO refactor SetupAipi()
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        GameLevel level = context.CreateLevel(user);
+
+        context.Database.UpdateUserData(user, new ApiUpdateUserRequest
+        {
+            RedirectGriefReportsToPhotos = this._redirectToPhotos
+        });
+
+        context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, user);
+        SerializedGriefReport report = context.CreateGriefReport(TEST_ASSET_HASH, level, []);
+        
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(this._redirectToPhotos ? UnprocessableContent : OK));
+
+        context.Database.Refresh();
+
+        // Ensure only reports are allowed
+        Assert.That(context.Database.GetTotalGriefReportCount(), Is.EqualTo(this._redirectToPhotos ? 0 : 1));
+        Assert.That(context.Database.GetTotalPhotoCount(), Is.Zero);
     }
 
     [Test]
