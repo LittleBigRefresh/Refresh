@@ -5,6 +5,8 @@ using Bunkum.Protocols.Http.Direct;
 using JetBrains.Annotations;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
+using Refresh.Core.Configuration;
+using Refresh.Core.Importing;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
 using Refresh.Database.Models.Users;
@@ -18,6 +20,9 @@ using Refresh.Database.Models.Playlists;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 using Refresh.Database.Models.Photos;
 using Microsoft.EntityFrameworkCore;
+using Refresh.Interfaces.Game.Types.Report;
+using Refresh.Database.Models.Reports;
+using RefreshTests.GameServer.AipiServer;
 
 namespace RefreshTests.GameServer;
 
@@ -243,6 +248,60 @@ public class TestContext : IDisposable
         return this.Database.CreatePlaylist(author, playlist);
     }
 
+    public SerializedReportPlayer CreateGriefReportPlayer(string username, int playerNum)
+    {
+        return new()
+        {
+            PlayerNumber = playerNum,
+            Username = username,
+            Rectangle = new SerializedReportRect
+            {
+                Top = 10,
+                Left = 10,
+                Bottom = 20,
+                Right = 20,
+            },
+            Reporter = true,
+            IngameNow = true,
+            Text = "Some text",
+            ScreenRect = new SerializedReportScreenRect
+            {
+                Rect = new SerializedReportRect
+                {
+                    Top = 10,
+                    Left = 10,
+                    Bottom = 20,
+                    Right = 20,
+                },
+            },
+        };
+    }
+
+    public SerializedGriefReport CreateGriefReport(string imageHash, GameLevel level, SerializedReportPlayer[] players)
+    {
+        return new()
+        {
+            InfoBubble = [],
+            Type = GriefReportType.TermsOfService,
+            Marqee = new SerializedReportMarqee
+            {
+                Rect = new SerializedReportRect
+                {
+                    Top = 10,
+                    Left = 10,
+                    Bottom = 20,
+                    Right = 20,
+                },
+            },
+            LevelOwner = level.Publisher!.Username,
+            LevelType = "user",
+            LevelId = level.LevelId,
+            JpegHash = imageHash,
+            Players = players,
+            ScreenElements = new SerializedReportScreenElements(),
+        };
+    }
+
     [Pure]
     public TService GetService<TService>() where TService : Service => this.Server.Value.GetService<TService>();
 
@@ -275,6 +334,28 @@ public class TestContext : IDisposable
     {
         return (IDataStore)this.GetService<StorageService>()
             .AddParameterToEndpoint(null!, new BunkumParameterInfo(typeof(IDataStore), ""), null!)!;
+    }
+
+    public AipiService SetupAipi(float threshold, string[] bannedTags, bool autoRestrict = false)
+    {
+        TestRefreshGameServer server = this.Server.Value;
+        server.Server.AddEndpointGroup<TestAipiEndpoints>();
+        ImportService importer = server.GetService<ImportService>();
+
+        IntegrationConfig integration = new()
+        {
+            AipiEnabled = true,
+            AipiThreshold = threshold,
+            AipiBannedTags = bannedTags,
+            AipiRestrictAccountOnDetection = autoRestrict,
+            DiscordStaffWebhookEnabled = false,
+        };
+
+        AipiService aipi = new(server.Logger, integration, importer, null, this.Http);
+        aipi.Initialize();
+        server.Server.AddService(aipi);
+
+        return aipi;
     }
 
     public void Dispose()

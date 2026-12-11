@@ -142,6 +142,7 @@ internal class CommandLineManager
         GameUser? user = null;
         if (options.Username != null) user = context.GetUserByUsername(options.Username);
         if (options.EmailAddress != null) user ??= context.GetUserByEmailAddress(options.EmailAddress);
+        context.Dispose();
         
         if (user == null) Fail($"Cannot find the user by username '{options.Username}' or by email '{options.EmailAddress}'");
         return user;

@@ -1,16 +1,25 @@
+using System.Reflection;
+using Refresh.Common.Helpers;
+using Refresh.Core.Services;
+using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Users;
 using RefreshTests.GameServer.Extensions;
 using Refresh.Database.Models.Levels;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes.Errors;
+using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Levels;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Categories;
+using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Users;
 
 namespace RefreshTests.GameServer.Tests.ApiV3;
 
 public class LevelApiTests : GameServerTest
 {
+    private const string TEST_ASSET_HASH = "0ec63b140374ba704a58fa0c743cb357683313dd";
+    private static readonly byte[] TestAsset = ResourceHelper.ReadResource("RefreshTests.GameServer.Resources.1x1.png", Assembly.GetExecutingAssembly());
+
     [Test]
     public void SlotsHeartedFailsWhenNoUser()
     {
@@ -111,6 +120,170 @@ public class LevelApiTests : GameServerTest
         HttpResponseMessage response = await client.DeleteAsync($"/api/v3/levels/id/{id}");
         Assert.That(response.IsSuccessStatusCode, Is.True);
         Assert.That(context.Database.GetLevelById(id), Is.Null);
+    }
+
+    [Test]
+    public void CannotEditOthersLevel()
+    {
+        using TestContext context = this.GetServer();
+        GameUser author = context.CreateUser();
+        GameUser moron = context.CreateUser();
+        GameLevel level = context.CreateLevel(author, title: "Cool lavel");
+
+        ApiEditLevelRequest request = new()
+        {
+            Title = "lololol"
+        };
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, moron);
+        ApiResponse<ApiGameUserResponse>? response = client.PatchData<ApiGameUserResponse>($"/api/v3/levels/id/{level.LevelId}", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response!.Error!.StatusCode, Is.EqualTo(Forbidden));
+
+        // Ensure level wasn't silently updated anyway
+        GameLevel? updated = context.Database.GetLevelById(level.LevelId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.Title, Is.EqualTo("Cool lavel"));
+    }
+
+    [Test]
+    [TestCase("0", TokenGame.LittleBigPlanet1, true)]
+    [TestCase("g", TokenGame.LittleBigPlanet1, false)]
+    [TestCase("g1087", TokenGame.LittleBigPlanet1, false)]
+    [TestCase("g1087", TokenGame.LittleBigPlanetVita, false)]
+    // texture GUID only valid in mainline
+    [TestCase("g18451", TokenGame.LittleBigPlanet1, true)]
+    [TestCase("g18451", TokenGame.LittleBigPlanetVita, false)]
+    [TestCase("g18451", TokenGame.LittleBigPlanetPSP, false)]
+    // texture GUID only valid in vita
+    [TestCase("g1180264", TokenGame.LittleBigPlanet1, false)]
+    [TestCase("g1180264", TokenGame.LittleBigPlanetVita, true)]
+    [TestCase("g1180264", TokenGame.LittleBigPlanetPSP, false)]
+    // texture GUID only valid in PSP
+    [TestCase("g27", TokenGame.LittleBigPlanet1, false)]
+    [TestCase("g27", TokenGame.LittleBigPlanetVita, false)]
+    [TestCase("g27", TokenGame.LittleBigPlanetPSP, true)]
+    public void ValidateLevelIcon(string newIcon, TokenGame levelGame, bool isValid)
+    {
+        using TestContext context = this.GetServer();
+        GameUser author = context.CreateUser();
+        GameLevel level = context.CreateLevel(author, gameVersion: levelGame);
+
+        ApiEditLevelRequest request = new()
+        {
+            IconHash = newIcon
+        };
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, author);
+        ApiResponse<ApiGameUserResponse>? response = client.PatchData<ApiGameUserResponse>($"/api/v3/levels/id/{level.LevelId}", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        if (isValid)
+        {
+            Assert.That(response!.Data, Is.Not.Null);
+            Assert.That(response!.Data!.IconHash, Is.EqualTo(levelGame == TokenGame.LittleBigPlanetPSP
+                ? "psp/" + newIcon
+                : newIcon));
+        }
+        else
+        {
+            Assert.That(response!.Error, Is.Not.Null);
+            Assert.That(response!.Error!.StatusCode, Is.EqualTo(BadRequest));
+        }
+
+        context.Database.Refresh();
+
+        // Check actual level data as well
+        GameLevel? updated = context.Database.GetLevelById(level.LevelId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(isValid ? newIcon : "0"));
+    }
+
+    [Test]
+    public void CannotSetLevelIconToNonexistent()
+    {
+        using TestContext context = this.GetServer();
+        GameUser author = context.CreateUser();
+        GameLevel level = context.CreateLevel(author);
+
+        ApiEditLevelRequest request = new()
+        {
+            IconHash = TEST_ASSET_HASH
+        };
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, author);
+        ApiResponse<ApiGameUserResponse>? response = client.PatchData<ApiGameUserResponse>($"/api/v3/levels/id/{level.LevelId}", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response!.Error!.StatusCode, Is.EqualTo(NotFound));
+
+        // Check actual level data as well
+        GameLevel? updated = context.Database.GetLevelById(level.LevelId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo("0"));
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotSetLevelIconToDisallowed(bool writeToStore)
+    {
+        using TestContext context = this.GetServer();
+        GameUser author = context.CreateUser();
+        GameLevel level = context.CreateLevel(author);
+
+        context.Database.DisallowAsset(TEST_ASSET_HASH, GameAssetType.Png, "cringe");
+
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+        }
+
+        ApiEditLevelRequest request = new()
+        {
+            IconHash = TEST_ASSET_HASH
+        };
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, author);
+        ApiResponse<ApiGameUserResponse>? response = client.PatchData<ApiGameUserResponse>($"/api/v3/levels/id/{level.LevelId}", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response!.Error!.StatusCode, Is.EqualTo(Unauthorized));
+
+        // Check actual level data as well
+        GameLevel? updated = context.Database.GetLevelById(level.LevelId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo("0"));
+    }
+
+    [Test]
+    public void CannotSetLevelIconIfBlockedByAipi()
+    {
+        using TestContext context = this.GetServer();
+        GameUser author = context.CreateUser();
+        GameLevel level = context.CreateLevel(author);
+
+        context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        ApiEditLevelRequest request = new()
+        {
+            IconHash = TEST_ASSET_HASH
+        };
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, author);
+        ApiResponse<ApiGameUserResponse>? response = client.PatchData<ApiGameUserResponse>($"/api/v3/levels/id/{level.LevelId}", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        Assert.That(response!.Error, Is.Not.Null);
+        Assert.That(response!.Error!.StatusCode, Is.EqualTo(UnprocessableContent));
+
+        // Check actual level data as well
+        GameLevel? updated = context.Database.GetLevelById(level.LevelId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo("0"));
     }
     
     [Test]
