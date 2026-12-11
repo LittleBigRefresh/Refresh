@@ -810,15 +810,15 @@ public class ScoreLeaderboardTests : GameServerTest
 
         // Now overtake with half the players being new (also shuffled order)
         List<GameUser> lobby2 = [both2, second3, second4, both1];
-        foreach (GameUser player in lobby1)
+        foreach (GameUser player in lobby2)
         {
             context.SubmitScore(123456, 4, level, player, TokenGame.LittleBigPlanet2, TokenPlatform.PS3, lobby2);
         }
 
         // Make sure that first3 and first4 have received a notification (since they haven't been overtaken by themselves),
-        // but the others have not. Also make sure there are now 2 scores on the leaderboard.
-        IEnumerable<ScoreWithRank> scores = context.Database.GetTopScoresForLevel(level, 100, 0, 4, false).Items;
-        Assert.That(scores.Count(), Is.EqualTo(2));
+        // but the others have not. Also make sure there are now 6 high-scores on the leaderboard (8 total scores).
+        Assert.That(context.Database.GetTopScoresForLevel(level, 100, 0, 4, false).Items.Count(), Is.EqualTo(6));
+        Assert.That(context.Database.GetTopScoresForLevel(level, 100, 0, 4, true).Items.Count(), Is.EqualTo(8));
 
         Assert.That(context.Database.GetNotificationCountByUser(both1), Is.Zero);
         Assert.That(context.Database.GetNotificationCountByUser(both2), Is.Zero);
