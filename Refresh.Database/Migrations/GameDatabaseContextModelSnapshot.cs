@@ -621,6 +621,25 @@ namespace Refresh.Database.Migrations
                     b.ToTable("GameScores");
                 });
 
+            modelBuilder.Entity("Refresh.Database.Models.Levels.Scores.GameScorePlayer", b =>
+                {
+                    b.Property<string>("ScoreId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("PlayerNumber")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("ScoreId", "PlayerNumber");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("GameScorePlayers");
+                });
+
             modelBuilder.Entity("Refresh.Database.Models.Metrics.UserGameMetric", b =>
                 {
                     b.Property<string>("UserId")
@@ -2104,6 +2123,25 @@ namespace Refresh.Database.Migrations
                     b.Navigation("Publisher");
                 });
 
+            modelBuilder.Entity("Refresh.Database.Models.Levels.Scores.GameScorePlayer", b =>
+                {
+                    b.HasOne("Refresh.Database.Models.Levels.Scores.GameScore", "Score")
+                        .WithMany("Players")
+                        .HasForeignKey("ScoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Refresh.Database.Models.Users.GameUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Score");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Refresh.Database.Models.Metrics.UserGameMetric", b =>
                 {
                     b.HasOne("Refresh.Database.Models.Users.GameUser", "User")
@@ -2613,6 +2651,11 @@ namespace Refresh.Database.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Refresh.Database.Models.Levels.Scores.GameScore", b =>
+                {
+                    b.Navigation("Players");
                 });
 
             modelBuilder.Entity("Refresh.Database.Models.Photos.GamePhoto", b =>
