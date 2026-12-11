@@ -97,9 +97,8 @@ public partial class GameDatabaseContext // Leaderboard
         foreach (string username in score.PlayerUsernames.Distinct())
         {
             // No need to look up player's user if it's the publisher.
-            // Also, from now on, we will also save usernames of users who we don't have a GameUser of
-            // (likely from a different server).
             // Publisher will not always be the first player in the list, so we should not just assign #1 to them.
+            // TODO also keep usernames which we don't have GameUsers of, similarly to how we do it for photos and grief reports.
             GameUser? playerUser = username == user.Username
                 ? user
                 : this.GetUserByUsername(username, true);
