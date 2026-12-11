@@ -9,6 +9,7 @@ using Refresh.Interfaces.Game.Types.Lists;
 using Refresh.Database.Helpers;
 using System.Security.Cryptography;
 using Refresh.Core.Configuration;
+using Refresh.Core.Services;
 using Refresh.Database.Models;
 using System.Text;
 using System.Net;
@@ -192,6 +193,7 @@ public class PhotoEndpointsTests : GameServerTest
         ReadOnlySpan<byte> imageData = "TEX "u8;
         string imageHash = BitConverter.ToString(SHA1.HashData(imageData)).Replace("-", "").ToLower();
         context.GetDataStore().WriteToStore(imageHash, imageData);
+        context.GetDataStore().WriteToStore("png/" + imageHash, TestAsset); // pretend that our test PNG is the conversion of our test TEX
 
         ReadOnlySpan<byte> planData = "PLNb"u8;
         string planHash = BitConverter.ToString(SHA1.HashData(planData)).Replace("-", "").ToLower();
@@ -237,6 +239,7 @@ public class PhotoEndpointsTests : GameServerTest
         ReadOnlySpan<byte> imageData = "TEX "u8;
         string imageHash = BitConverter.ToString(SHA1.HashData(imageData)).Replace("-", "").ToLower();
         context.GetDataStore().WriteToStore(imageHash, imageData);
+        context.GetDataStore().WriteToStore("png/" + imageHash, TestAsset); // pretend that our test PNG is the conversion of our test TEX
 
         // bad plan 
         SerializedPhoto photo = new()
@@ -312,6 +315,23 @@ public class PhotoEndpointsTests : GameServerTest
 
         this.TryUploadPhotosWithInvalidImage(context, client, user, badImageHash, Unauthorized);
         this.TryUploadPhotoWithInvalidPlan(context, client, user, badPlanHash, Unauthorized);
+    }
+    
+    [Test]
+    public void CantUploadPhotoWithAipiBlockedImage()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, user);
+
+        ReadOnlySpan<byte> badImageData = "TEX d"u8;
+        string badImageHash = BitConverter.ToString(SHA1.HashData(badImageData)).Replace("-", "").ToLower();
+
+        context.GetDataStore().WriteToStore(badImageHash, badImageData);
+        context.GetDataStore().WriteToStore("png/" + badImageHash, TestAsset); // pretend that our test PNG is the conversion of our test TEX
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        this.TryUploadPhotosWithInvalidImage(context, client, user, badImageHash, UnprocessableContent);
     }
     
     [Test]
