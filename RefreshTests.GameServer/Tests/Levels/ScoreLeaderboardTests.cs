@@ -267,7 +267,7 @@ public class ScoreLeaderboardTests : GameServerTest
     }
     
     [Test]
-    public void DoesntSubmitsScoreToInvalidLevel()
+    public void DoesntSubmitScoreToInvalidLevel()
     {
         using TestContext context = this.GetServer();
         GameUser user = context.CreateUser();
@@ -872,6 +872,44 @@ public class ScoreLeaderboardTests : GameServerTest
         Assert.That(context.Database.GetNotificationCountByUser(first4), Is.EqualTo(1));
         Assert.That(context.Database.GetNotificationCountByUser(second3), Is.Zero);
         Assert.That(context.Database.GetNotificationCountByUser(second4), Is.Zero);
+    }
+
+    [Test]
+    public void DontSendOvertakeNotifToNonPublisher()
+    {
+        using TestContext context = this.GetServer();
+        GameUser first1 = context.CreateUser();
+        GameUser first2 = context.CreateUser();
+        GameUser unrelatedPlayer = context.CreateUser();
+        GameUser second1 = context.CreateUser();
+        GameUser second2 = context.CreateUser();
+        GameLevel level = context.CreateLevel(first1);
+
+        List<GameUser> lobby1 = [first1, first2, unrelatedPlayer];
+        List<GameUser> lobby2 = [second1, second2];
+
+        // Only have the first 2 users from lobby 1 upload their scores.
+        // unrelatedPlayer will also appear in the player list, but since they won't upload this score themselves as well,
+        // they will not be considered a publisher, and should therefore not receive a notification.
+        GameScore score1p1 = context.SubmitScore(10, 4, level, first1, TokenGame.LittleBigPlanet2, TokenPlatform.PS3, lobby1);
+        GameScore score1p2 = context.SubmitScore(10, 4, level, first2, TokenGame.LittleBigPlanet2, TokenPlatform.PS3, lobby1);
+
+        // Now overtake
+        foreach (GameUser player in lobby2)
+        {
+            GameScore score2 = context.SubmitScore(123456, 4, level, player, TokenGame.LittleBigPlanet2, TokenPlatform.PS3, lobby2);
+        }
+
+        // Ensure there are only 4 scores now, and unrelatedPlayer has no scores
+        Assert.That(context.Database.GetTopScoresForLevel(level, 100, 0, 4, false).Items.Count(), Is.EqualTo(4));
+        Assert.That(context.Database.GetTopScoresByUser(unrelatedPlayer, 100, 0, 4).Items.Count(), Is.Zero);
+
+        // Ensure that only first1 and first2 were notified
+        Assert.That(context.Database.GetNotificationCountByUser(first1), Is.EqualTo(1));
+        Assert.That(context.Database.GetNotificationCountByUser(first2), Is.EqualTo(1));
+        Assert.That(context.Database.GetNotificationCountByUser(unrelatedPlayer), Is.Zero);
+        Assert.That(context.Database.GetNotificationCountByUser(second1), Is.Zero);
+        Assert.That(context.Database.GetNotificationCountByUser(second2), Is.Zero);
     }
 
     [Test]
