@@ -15,11 +15,11 @@ public class SerializedLbp1Playlist : IDataConvertableFrom<SerializedLbp1Playlis
     public int Id { get; set; }
     
     [XmlElement("name")]
-    public string Name { get; set; } = null!;
+    public string Name { get; set; } = "";
     [XmlElement("description")]
-    public string Description { get; set; } = null!;
+    public string Description { get; set; } = "";
     [XmlElement("icon")]
-    public string Icon { get; set; }
+    public string Icon { get; set; } = "0";
     
     [XmlElement("location")]
     public GameLocation Location { get; set; }

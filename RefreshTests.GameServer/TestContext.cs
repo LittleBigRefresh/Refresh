@@ -5,6 +5,8 @@ using Bunkum.Protocols.Http.Direct;
 using JetBrains.Annotations;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
+using Refresh.Core.Configuration;
+using Refresh.Core.Importing;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
 using Refresh.Database.Models.Users;
@@ -20,6 +22,7 @@ using Refresh.Database.Models.Photos;
 using Microsoft.EntityFrameworkCore;
 using Refresh.Interfaces.Game.Types.Report;
 using Refresh.Database.Models.Reports;
+using RefreshTests.GameServer.AipiServer;
 
 namespace RefreshTests.GameServer;
 
@@ -331,6 +334,28 @@ public class TestContext : IDisposable
     {
         return (IDataStore)this.GetService<StorageService>()
             .AddParameterToEndpoint(null!, new BunkumParameterInfo(typeof(IDataStore), ""), null!)!;
+    }
+
+    public AipiService SetupAipi(float threshold, string[] bannedTags, bool autoRestrict = false)
+    {
+        TestRefreshGameServer server = this.Server.Value;
+        server.Server.AddEndpointGroup<TestAipiEndpoints>();
+        ImportService importer = server.GetService<ImportService>();
+
+        IntegrationConfig integration = new()
+        {
+            AipiEnabled = true,
+            AipiThreshold = threshold,
+            AipiBannedTags = bannedTags,
+            AipiRestrictAccountOnDetection = autoRestrict,
+            DiscordStaffWebhookEnabled = false,
+        };
+
+        AipiService aipi = new(server.Logger, integration, importer, null, this.Http);
+        aipi.Initialize();
+        server.Server.AddService(aipi);
+
+        return aipi;
     }
 
     public void Dispose()

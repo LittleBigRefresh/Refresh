@@ -192,7 +192,7 @@ public class AuthenticationEndpoints : EndpointGroup
         // PSP is invulnerable to most exploits as it does not support multiplayer nor scripting.
         if (config.EnforcePatchwork &&
             game != TokenGame.LittleBigPlanetPSP &&
-            !context.IsPatchworkVersionValid(config.RequiredPatchworkMajorVersion, config.RequiredPatchworkMinorVersion))
+            !context.IsPatchworkVersionValid(config.RequiredPatchworkMajorVersion, config.RequiredPatchworkMinorVersion, config.AllowJoinKeylessPatchwork))
         {
             database.AddLoginFailNotification("The server detected you are not using the latest version of Patchwork. Please update or install it.", user);
             context.Logger.LogWarning(BunkumCategory.Authentication, $"{ticket.Username}'s Patchwork version is invalid: {context.RequestHeaders["User-Agent"]}");
@@ -212,7 +212,11 @@ public class AuthenticationEndpoints : EndpointGroup
         // !!
 
         Token token = database.GenerateTokenForUser(user, TokenType.Game, game.Value, platform.Value, ipAddress, GameDatabaseContext.GameTokenExpirySeconds); // 4 hours
-
+        
+        // Let the metrics know that this user has started a new session, so the time between login and first room update
+        // should be ignored.
+        database.UpdateLoginDateOnUserMetric(user, game.Value, platform.Value);
+        
         // Clear the user's force match
         database.ClearForceMatch(user);
         

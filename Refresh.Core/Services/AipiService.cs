@@ -20,19 +20,19 @@ namespace Refresh.Core.Services;
 // Referenced from DO.
 public class AipiService : EndpointService
 {
-    protected HttpClient _client { get; init; }
+    private HttpClient _client { get; init; }
     private readonly IntegrationConfig _config;
     private readonly DiscordStaffService? _discord;
 
     private readonly ImageImporter _importer;
     
     [UsedImplicitly]
-    public AipiService(Logger logger, IntegrationConfig config, ImportService import, DiscordStaffService discord) : base(logger)
+    public AipiService(Logger logger, IntegrationConfig config, ImportService import, DiscordStaffService? discord, HttpClient? client = null) : base(logger)
     {
         this._discord = discord;
         this._config = config;
 
-        this._client = new HttpClient
+        this._client = client ?? new HttpClient
         {
             BaseAddress = new Uri(config.AipiBaseUrl),
         };
