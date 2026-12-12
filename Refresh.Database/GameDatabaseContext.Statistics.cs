@@ -97,6 +97,7 @@ public partial class GameDatabaseContext // Statistics
         return this.GameLevels
             .Include(l => l.Statistics)
             .Where(l => l.Statistics != null)
+            .Where(l => l.Statistics!.RecalculateAt != null)
             .Where(l => l.Statistics!.RecalculateAt <= now || l.Statistics.Version != LevelStatisticsVersion);
     }
 
@@ -271,6 +272,7 @@ public partial class GameDatabaseContext // Statistics
         return this.GameUsers
             .Include(u => u.Statistics)
             .Where(u => u.Statistics != null)
+            .Where(u => u.Statistics!.RecalculateAt != null)
             .Where(u => u.Statistics!.RecalculateAt <= now || u.Statistics.Version != UserStatisticsVersion);
     }
 
@@ -382,6 +384,7 @@ public partial class GameDatabaseContext // Statistics
         return this.GamePlaylists
             .Include(u => u.Statistics)
             .Where(u => u.Statistics != null)
+            .Where(u => u.Statistics!.RecalculateAt != null)
             .Where(u => u.Statistics!.RecalculateAt <= now || u.Statistics.Version != PlaylistStatisticsVersion);
     }
 

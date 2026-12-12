@@ -77,7 +77,7 @@ public partial class GameDatabaseContext // Metrics
         // TODO maybe we do want to save in seconds afterall for accuracy? Would have to discard updates manually if they happen too frequently then.
         if (metric.LastRoomUpdateAt > metric.LastLoginAt && metric.LastRoomUpdateAt > DateTimeOffset.MinValue && additionalMinutes < 10)
         {
-            this._logger.LogWarning(RefreshContext.UserMetrics, $"Updating {user}'s playtime for game {game}/platform {platform}: {metric.TotalPlayTimeMinutes} min + {additionalMinutes} min");
+            this._logger.LogDebug(RefreshContext.UserMetrics, $"Updating {user}'s playtime for game {game}/platform {platform}: {metric.TotalPlayTimeMinutes} min + {additionalMinutes} min");
 
             this.WriteEnsuringStatistics(user, () =>
             {
