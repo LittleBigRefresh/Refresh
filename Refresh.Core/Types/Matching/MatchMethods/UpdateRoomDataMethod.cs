@@ -14,7 +14,7 @@ public class UpdateRoomDataMethod : IMatchMethod
     {
         GameRoom room = dataContext.Match.GetOrCreateRoomByPlayer(dataContext.User!, dataContext.Platform, dataContext.Game, body.NatType == null ? NatType.Open : body.NatType[0], body.PassedNoJoinPoint);
 
-        // By design, only the host may change the room's data, but Vita guests also constatnly sends this update regularly
+        // By design, only the host may change the room's data, but Vita guests also constantly send this update regularly
         // while in a room and after leaving too. Since it's expected behavior, just acknowledge it to prevent retries.
         if (room.HostId.Id != dataContext.User!.UserId)
             return dataContext.Game == TokenGame.LittleBigPlanetVita ? OK : Unauthorized;
