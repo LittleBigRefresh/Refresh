@@ -57,10 +57,10 @@ public class FindRoomMethod : IMatchMethod
             }
         }
         
-        // A Vita client sends level IDs even for a plain "dive in", where the player wants to be dropped in with anyone
-        // rather than filtered to those levels (otherwise it never matches, for example, someone sitting in their pod).
-        // The game tells us which it means through RoomState: DivingIn is a broad dive in, while Loading means it is
-        // loading a specific level and the level filter should be respected. So on Vita, drop the level filter for a dive in.
+        // A Vita client sends level IDs even for a normal "dive in", where the player expects to get matched with anyone,
+// rather than only getting matched with players in these levels (otherwise they, for example, never get matched with players in pods).
+        // The game tells us which it means through RoomState: DivingIn is a normal dive in, while Loading means it is
+        // loading a specific level and the level filter should be respected. So on Vita, drop the level filter for a normal dive in.
         // (Slot count is not a usable signal here: a dive in sends one or two level IDs interchangeably.)
         if (dataContext.Game == TokenGame.LittleBigPlanetVita && body.RoomState == RoomState.DivingIn)
         {
