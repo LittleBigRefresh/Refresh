@@ -6,6 +6,7 @@ using Bunkum.Core.Responses;
 using Bunkum.Core.Responses.Serialization;
 using Bunkum.Listener.Protocol;
 using Bunkum.Protocols.Http;
+using Refresh.Common.Helpers;
 using Refresh.Common.Time;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
@@ -84,7 +85,7 @@ public class MetadataEndpoints : EndpointGroup
         // multiple stock Refresh instances). Send Vita clients the bare host; every other game
         // keeps the full configured URL.
         string configStorageUrl = token.TokenGame == TokenGame.LittleBigPlanetVita
-            ? GetBareHost(config.GameConfigStorageUrl)
+            ? UrlHelper.GetBareHost(config.GameConfigStorageUrl)
             : config.GameConfigStorageUrl;
 
         // EnableHackChecks being false fixes the "There was a problem with the level you were playing on that forced a return to your Pod." error that LBP3 tends to show in the pod.
@@ -118,29 +119,6 @@ public class MetadataEndpoints : EndpointGroup
         return networkSettings;
     }
 
-    /// <summary>
-    /// Reduces a configured URL such as "https://lbp.example.com/lbp" to its bare host
-    /// ("lbp.example.com"). LBP Vita treats the CDNHostName/TelemetryServer value as a DNS
-    /// hostname, so the scheme and path must be stripped.
-    /// </summary>
-    private static string GetBareHost(string url)
-    {
-        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && !string.IsNullOrEmpty(uri.Host))
-            return uri.Host;
-
-        // Fallback for values Uri can't parse: strip any scheme, then cut at the first slash.
-        string host = url;
-        int schemeIndex = host.IndexOf("://", StringComparison.Ordinal);
-        if (schemeIndex >= 0)
-            host = host[(schemeIndex + 3)..];
-
-        int slashIndex = host.IndexOf('/');
-        if (slashIndex >= 0)
-            host = host[..slashIndex];
-
-        return host;
-    }
-    
     private static readonly Lazy<string?> TelemetryConfigFile
         = new(() => 
         {
