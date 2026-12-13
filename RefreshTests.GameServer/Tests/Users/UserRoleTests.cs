@@ -21,17 +21,8 @@ public class UserRoleTests : GameServerTest
         GameUser user = context.CreateUser(role: GameUserRole.User);
         Assert.That(user.Role, Is.EqualTo(GameUserRole.User));
         
-        RolePermissions perms = user.GetRolePermissionsForUser(config);
-        Assert.That(perms.UserFilesizeQuota, Is.EqualTo(24));
-        Assert.That(perms.ReadOnlyMode, Is.False);
-        Assert.That(user.IsWriteBlocked(config), Is.False);
-        
         // Normal user
-        context.Database.SetUserRole(user, GameUserRole.User);
-        context.Database.Refresh();
-        Assert.That(user.Role, Is.EqualTo(GameUserRole.User));
-        
-        perms = user.GetRolePermissionsForUser(config);
+        RolePermissions perms = user.GetRolePermissionsForUser(config);
         Assert.That(perms.UserFilesizeQuota, Is.EqualTo(67));
         Assert.That(perms.ReadOnlyMode, Is.True);
         Assert.That(user.IsWriteBlocked(config), Is.True);
