@@ -14,9 +14,11 @@ public partial class GameDatabaseContext // Leaderboard
 {
     private IQueryable<GameScore> GameScoresIncluded => this.GameScores
         .Include(s => s.Publisher)
+        .Include(s => s.Publisher.Statistics)
         .Include(s => s.Level)
+        .Include(s => s.Level.Statistics)
         .Include(s => s.Level.Publisher)
-        .Include(s => s.Level.Publisher)
+        .Include(s => s.Level.Publisher!.Statistics)
         .Include(s => s.Players.OrderBy(s => s.PlayerNumber))
         .ThenInclude(p => p.User)
         .ThenInclude(u => u.Statistics);
