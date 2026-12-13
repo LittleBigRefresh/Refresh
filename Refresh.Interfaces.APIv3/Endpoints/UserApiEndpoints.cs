@@ -8,6 +8,9 @@ using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
 using Refresh.Core.Services;
+using Refresh.Core.Importing;
+using Refresh.Core.Types.Assets.Validation;
+using Refresh.Core.Helpers;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
 using Refresh.Database.Models.Authentication;
@@ -101,17 +104,59 @@ public class UserApiEndpoints : EndpointGroup
     [EndpointRateLimit(EndpointBucketId.UpdateUser)]
     public ApiResponse<ApiExtendedGameUserResponse> UpdateUser(RequestContext context, GameDatabaseContext database,
         GameUser user, ApiUpdateUserRequest body, IDataStore dataStore, DataContext dataContext, IntegrationConfig integrationConfig,
-        SmtpService smtpService)
+        SmtpService smtpService, AssetImporter importer, AipiService? aipi)
     {
-        (body.IconHash, ApiError? mainIconError) = body.IconHash.ValidateIcon(dataContext);
-        if (mainIconError != null) return mainIconError;
+        // Only validate icons if they should be updated, and they've actually changed
+        if (body.IconHash != null && body.IconHash != user.IconHash)
+        {
+            ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.IconHash, dataContext, importer, aipi)
+            {
+                MustBeTexture = true,
+                AssetContextTypeStr = "main avatar",
+                GameToUseIn = TokenGame.LittleBigPlanet1, // any mainline game is fine here theoretically
+            }, context.Logger);
+            body.IconHash = iconResult.NewAssetRef;
+            
+            if (iconResult.Status != OK)
+            {
+                return new ApiError(iconResult.ErrorMessage ?? "There was an issue with your new main avatar", iconResult.Status);
+            }
+        }
 
-        (body.VitaIconHash, ApiError? vitaIconError) = body.VitaIconHash.ValidateIcon(dataContext);
-        if (vitaIconError != null) return vitaIconError;
+        if (body.VitaIconHash != null && body.VitaIconHash != user.VitaIconHash)
+        {
+            ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.VitaIconHash, dataContext, importer, aipi)
+            {
+                MustBeTexture = true,
+                AssetContextTypeStr = "vita avatar",
+                GameToUseIn = TokenGame.LittleBigPlanetVita,
+            }, context.Logger);
+            body.VitaIconHash = iconResult.NewAssetRef;
+            
+            if (iconResult.Status != OK)
+            {
+                return new ApiError(iconResult.ErrorMessage ?? "There was an issue with your new vita avatar", iconResult.Status);
+            }
+        }
 
-        (body.BetaIconHash, ApiError? betaIconError) = body.BetaIconHash.ValidateIcon(dataContext);
-        if (betaIconError != null) return betaIconError;
+        if (body.BetaIconHash != null && body.BetaIconHash != user.BetaIconHash)
+        {
+            ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.BetaIconHash, dataContext, importer, aipi)
+            {
+                MustBeTexture = true,
+                AssetContextTypeStr = "beta build avatar",
+                GameToUseIn = TokenGame.BetaBuild,
+            }, context.Logger);
+            body.BetaIconHash = iconResult.NewAssetRef;
+            
+            if (iconResult.Status != OK)
+            {
+                return new ApiError(iconResult.ErrorMessage ?? "There was an issue with your new beta build avatar", iconResult.Status);
+            }
+        }
 
+        // TODO update email separately, before validating profile update
+        // TODO move this to a separate endpoint in APIv4
         if (body.EmailAddress != null && !smtpService.CheckEmailDomainValidity(body.EmailAddress))
             return ApiValidationError.EmailDoesNotActuallyExistError;
         

@@ -1,4 +1,9 @@
+using System.Reflection;
+using System.Net;
 using Refresh.Common.Constants;
+using Refresh.Common.Helpers;
+using Refresh.Core.Services;
+using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Users;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes;
@@ -13,6 +18,9 @@ namespace RefreshTests.GameServer.Tests.ApiV3;
 
 public class UserApiTests : GameServerTest
 {
+    private const string TEST_ASSET_HASH = "0ec63b140374ba704a58fa0c743cb357683313dd";
+    private static readonly byte[] TestAsset = ResourceHelper.ReadResource("RefreshTests.GameServer.Resources.1x1.png", Assembly.GetExecutingAssembly());
+
     [Test]
     public void GetsUserByUsername()
     {
@@ -275,6 +283,141 @@ public class UserApiTests : GameServerTest
         GameUser? userUpdated = context.Database.GetUserByObjectId(user.UserId);
         Assert.That(userUpdated, Is.Not.Null);
         Assert.That(userUpdated!.IconHash, Is.EqualTo("0"));
+    }
+
+    private void TryUpdateIcons(TestContext context, string mainIcon, string vitaIcon, string betaIcon, HttpStatusCode result, bool areIconsValid)
+    {
+        GameUser user = context.CreateUser();
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+
+        // Try update main
+        ApiUpdateUserRequest request = new()
+        {
+            IconHash = mainIcon
+        };
+        ApiResponse<ApiGameUserResponse>? response = client.PatchData<ApiGameUserResponse>("/api/v3/users/me", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        if (areIconsValid)
+        {
+            Assert.That(response!.Data, Is.Not.Null);
+            Assert.That(response!.Data!.IconHash, Is.EqualTo(mainIcon));
+        }
+        else
+        {
+            Assert.That(response!.Error, Is.Not.Null);
+            Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
+        }
+
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        GameUser? updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(areIconsValid ? mainIcon : "0"));
+
+        // Try update vita
+        request = new()
+        {
+            VitaIconHash = vitaIcon
+        };
+        response = client.PatchData<ApiGameUserResponse>("/api/v3/users/me", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        if (areIconsValid)
+        {
+            Assert.That(response!.Data, Is.Not.Null);
+            Assert.That(response!.Data!.VitaIconHash, Is.EqualTo(vitaIcon));
+        }
+        else
+        {
+            Assert.That(response!.Error, Is.Not.Null);
+            Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
+        }
+
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.VitaIconHash, Is.EqualTo(areIconsValid ? vitaIcon : "0"));
+
+        // Try update beta
+        request = new()
+        {
+            BetaIconHash = betaIcon
+        };
+        response = client.PatchData<ApiGameUserResponse>("/api/v3/users/me", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        if (areIconsValid)
+        {
+            Assert.That(response!.Data, Is.Not.Null);
+            Assert.That(response!.Data!.BetaIconHash, Is.EqualTo(betaIcon));
+        }
+        else
+        {
+            Assert.That(response!.Error, Is.Not.Null);
+            Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
+        }
+
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.BetaIconHash, Is.EqualTo(areIconsValid ? betaIcon : "0"));
+    }
+
+    [Test]
+    [TestCase("0","0", "0", true)]
+    [TestCase("g", "g", "g", false)]
+    [TestCase("g1087", "g1087", "g1087", false)]
+    // below 2 cases make sure that vita icon only allows valid vita GUIDs, and main/beta only allow valid main GUIDs
+    // (g18451 only appears in mainline GUID list, and g1180264 only appears in vita GUID list)
+    [TestCase("g18451", "g1180264","g18451", true)]
+    [TestCase("g1180264", "g18451","g1180264", false)]
+    [TestCase("lol", "lol", "lol", false)] // syntactically invalid hash
+    public void ValidateIconUpdate(string mainIconRef, string vitaIconRef, string betaIconRef, bool areIconsValid)
+    {
+        using TestContext context = this.GetServer();
+        this.TryUpdateIcons(context, mainIconRef, vitaIconRef, betaIconRef, BadRequest, areIconsValid);
+    }
+
+    [Test]
+    public void CannotUpdateAvatarToNonExistent()
+    {
+        using TestContext context = this.GetServer();
+        this.TryUpdateIcons(context, TEST_ASSET_HASH, TEST_ASSET_HASH, TEST_ASSET_HASH, NotFound, false);
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotUpdateAvatarToDisallowed(bool writeToStore)
+    {
+        using TestContext context = this.GetServer();
+        context.Database.DisallowAsset(TEST_ASSET_HASH, GameAssetType.Png, "cringe");
+
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+        }
+
+        this.TryUpdateIcons(context, TEST_ASSET_HASH, TEST_ASSET_HASH, TEST_ASSET_HASH, Unauthorized, false);
+    }
+
+    [Test]
+    public void CannotUpdateAvatarIfBlockedByAipi()
+    {
+        using TestContext context = this.GetServer();
+        context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+        this.TryUpdateIcons(context, TEST_ASSET_HASH, TEST_ASSET_HASH, TEST_ASSET_HASH, UnprocessableContent, false);
     }
 
     [Test]

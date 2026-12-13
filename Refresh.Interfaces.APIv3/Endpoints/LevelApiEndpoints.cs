@@ -10,6 +10,9 @@ using Refresh.Core.Configuration;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
+using Refresh.Core.Types.Assets.Validation;
+using Refresh.Core.Helpers;
+using Refresh.Core.Importing;
 using Refresh.Database;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
@@ -59,7 +62,8 @@ public class LevelApiEndpoints : EndpointGroup
     [DocError(typeof(ApiAuthenticationError), ApiAuthenticationError.NoPermissionsForObjectWhen)]
     [EndpointRateLimit(EndpointBucketId.ApiEditLevel)]
     public ApiResponse<ApiGameLevelResponse> EditLevelById(RequestContext context, GameUser user,
-        [DocSummary("The ID of the level")] int id, ApiEditLevelRequest body, DataContext dataContext, GameServerConfig config)
+        [DocSummary("The ID of the level")] int id, ApiEditLevelRequest body, DataContext dataContext, GameServerConfig config,
+        AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -70,8 +74,22 @@ public class LevelApiEndpoints : EndpointGroup
         if (level.Publisher?.UserId != dataContext.User!.UserId) 
             return ApiAuthenticationError.NoPermissionsForObject;
 
-        (body.IconHash, ApiError? iconError) = body.IconHash.ValidateIcon(dataContext);
-        if (iconError != null) return iconError;
+        // Only validate icon if it should be updated, and it has actually changed
+        if (body.IconHash != null && body.IconHash != level.IconHash)
+        {
+            ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.IconHash, dataContext, importer, aipi)
+            {
+                MustBeTexture = true,
+                AssetContextTypeStr = "icon",
+                GameToUseIn = level.GameVersion, // Only allow icons which are valid in this level's game
+            }, context.Logger);
+            body.IconHash = iconResult.NewAssetRef;
+            
+            if (iconResult.Status != OK)
+            {
+                return new ApiError(iconResult.ErrorMessage ?? "There was an issue with your new level icon", iconResult.Status);
+            }
+        }
         
         // Trim title and description
         if (body.Title != null && body.Title.Length > UgcLimits.TitleLimit) 
