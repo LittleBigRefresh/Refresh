@@ -40,19 +40,19 @@ public partial class GameDatabaseContext // Activity
 
             // Filter the query to events which do not contain friends
             query = query.Where(e => (e.StoredDataType != EventDataType.User || !userFriends.Contains(e.StoredObjectId)) &&
-                                                                               !userFriends.Contains(e.User.UserId));
+                                                                               !userFriends.Contains(e.UserId));
         }
 
         if (parameters is { ExcludeFavouriteUsers: true, User: not null })
         {
             List<GameUser> favouriteUsers = this.GetUsersFavouritedByUser(parameters.User, 0, 1000).Items.ToList();
             
-            query = query.Where(e => favouriteUsers.All(r => r.UserId != e.User.UserId && (e.StoredDataType != EventDataType.User || r.UserId != e.StoredObjectId))); 
+            query = query.Where(e => favouriteUsers.All(r => r.UserId != e.UserId && (e.StoredDataType != EventDataType.User || r.UserId != e.StoredObjectId))); 
         }
 
         if (parameters is { ExcludeMyself: true, User: not null })
         {
-            query = query.Where(e => e.User.UserId != parameters.User.UserId && (e.StoredDataType != EventDataType.User || e.StoredObjectId != parameters.User.UserId));  
+            query = query.Where(e => e.UserId != parameters.User.UserId && (e.StoredDataType != EventDataType.User || e.StoredObjectId != parameters.User.UserId));  
         }
 
         return query;
@@ -111,11 +111,11 @@ public partial class GameDatabaseContext // Activity
             List<ObjectId?> userFriends = this.GetUsersMutuals(parameters.User).Select(u => (ObjectId?)u.UserId).ToList();
 
             query = query.Where(e =>
-                e.User?.UserId == parameters.User.UserId ||
+                e.UserId == parameters.User.UserId ||
                 e.StoredObjectId == parameters.User.UserId ||
-                favouriteUsers.Contains(e.User?.UserId) ||
+                favouriteUsers.Contains(e.UserId) ||
                 favouriteUsers.Contains(e.StoredObjectId) ||
-                userFriends.Contains(e.User?.UserId) ||
+                userFriends.Contains(e.UserId) ||
                 userFriends.Contains(e.StoredObjectId) ||
                 #if false // FIXME: double query
                 this.GetLevelById(e.StoredSequentialId ?? int.MaxValue)?.Publisher?.UserId == parameters.User.UserId ||
@@ -146,7 +146,7 @@ public partial class GameDatabaseContext // Activity
         Debug.Assert(parameters.User != null);
 
         IEnumerable<Event> events = this.GetEvents(parameters)
-            .Where(e => e.User?.UserId == parameters.User.UserId);
+            .Where(e => e.UserId == parameters.User.UserId);
         
         return GetRecentActivity(events, parameters);
     }

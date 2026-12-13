@@ -621,6 +621,31 @@ namespace Refresh.Database.Migrations
                     b.ToTable("GameScores");
                 });
 
+            modelBuilder.Entity("Refresh.Database.Models.Metrics.UserGameMetric", b =>
+                {
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Game")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Platform")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("LastLoginAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("LastRoomUpdateAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("TotalPlayTimeMinutes")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("UserId", "Game", "Platform");
+
+                    b.ToTable("UserGameMetrics");
+                });
+
             modelBuilder.Entity("Refresh.Database.Models.Moderation.ModerationAction", b =>
                 {
                     b.Property<string>("ActionId")
@@ -1200,8 +1225,8 @@ namespace Refresh.Database.Migrations
                     b.Property<int>("ReportId")
                         .HasColumnType("integer");
 
-                    b.Property<string>("UserId")
-                        .HasColumnType("text");
+                    b.Property<int>("PlayerNumber")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("IsInGameNow")
                         .HasColumnType("boolean");
@@ -1209,20 +1234,22 @@ namespace Refresh.Database.Migrations
                     b.Property<bool>("IsReporter")
                         .HasColumnType("boolean");
 
-                    b.Property<int>("PlayerNumber")
-                        .HasColumnType("integer");
-
                     b.Property<string>("PlayerRect")
+                        .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTimeOffset>("Timestamp")
-                        .HasColumnType("timestamp with time zone");
+                    b.Property<string>("UserId")
+                        .HasColumnType("text");
 
-                    b.HasKey("ReportId", "UserId");
+                    b.Property<string>("Username")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("ReportId", "PlayerNumber");
 
                     b.HasIndex("UserId");
 
-                    b.ToTable("ReportPlayersRelations");
+                    b.ToTable("ReportPlayerRelations");
                 });
 
             modelBuilder.Entity("Refresh.Database.Models.Relations.SubPlaylistRelation", b =>
@@ -1284,7 +1311,7 @@ namespace Refresh.Database.Migrations
                     b.ToTable("UniquePlayLevelRelations");
                 });
 
-            modelBuilder.Entity("Refresh.Database.Models.Reports.GriefReport", b =>
+            modelBuilder.Entity("Refresh.Database.Models.Reports.GameGriefReport", b =>
                 {
                     b.Property<int>("ReportId")
                         .ValueGeneratedOnAdd()
@@ -1351,7 +1378,7 @@ namespace Refresh.Database.Migrations
 
                     b.HasIndex("ReviewedByUserId");
 
-                    b.ToTable("Reports");
+                    b.ToTable("GameGriefReports");
                 });
 
             modelBuilder.Entity("Refresh.Database.Models.Statistics.GameLevelStatistics", b =>
@@ -1502,6 +1529,9 @@ namespace Refresh.Database.Migrations
 
                     b.Property<int>("ReviewCount")
                         .HasColumnType("integer");
+
+                    b.Property<long>("TotalPlayTimeMinutes")
+                        .HasColumnType("bigint");
 
                     b.Property<int>("Version")
                         .HasColumnType("integer");
@@ -2074,6 +2104,17 @@ namespace Refresh.Database.Migrations
                     b.Navigation("Publisher");
                 });
 
+            modelBuilder.Entity("Refresh.Database.Models.Metrics.UserGameMetric", b =>
+                {
+                    b.HasOne("Refresh.Database.Models.Users.GameUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Refresh.Database.Models.Moderation.ModerationAction", b =>
                 {
                     b.HasOne("Refresh.Database.Models.Users.GameUser", "Actor")
@@ -2426,7 +2467,7 @@ namespace Refresh.Database.Migrations
 
             modelBuilder.Entity("Refresh.Database.Models.Relations.ReportPlayerRelation", b =>
                 {
-                    b.HasOne("Refresh.Database.Models.Reports.GriefReport", "GriefReport")
+                    b.HasOne("Refresh.Database.Models.Reports.GameGriefReport", "GameGriefReport")
                         .WithMany("Players")
                         .HasForeignKey("ReportId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2434,11 +2475,9 @@ namespace Refresh.Database.Migrations
 
                     b.HasOne("Refresh.Database.Models.Users.GameUser", "User")
                         .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("UserId");
 
-                    b.Navigation("GriefReport");
+                    b.Navigation("GameGriefReport");
 
                     b.Navigation("User");
                 });
@@ -2500,7 +2539,7 @@ namespace Refresh.Database.Migrations
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("Refresh.Database.Models.Reports.GriefReport", b =>
+            modelBuilder.Entity("Refresh.Database.Models.Reports.GameGriefReport", b =>
                 {
                     b.HasOne("Refresh.Database.Models.Levels.GameLevel", "Level")
                         .WithMany()
@@ -2581,7 +2620,7 @@ namespace Refresh.Database.Migrations
                     b.Navigation("Subjects");
                 });
 
-            modelBuilder.Entity("Refresh.Database.Models.Reports.GriefReport", b =>
+            modelBuilder.Entity("Refresh.Database.Models.Reports.GameGriefReport", b =>
                 {
                     b.Navigation("Players");
                 });
