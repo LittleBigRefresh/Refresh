@@ -39,28 +39,33 @@ public class LevelScoreMigrationTests : GameServerTest
         GameLevel level1 = context.CreateLevel(user);
 
         // Add new, unmigrated scores
-        context.Database.GameScores.Add(new GameScore()
+        for (int i = 1; i <= 5; i++)
+        {
+            context.Database.GameScores.Add(new GameScore()
             {
                 Game = TokenGame.LittleBigPlanet1,
                 Platform = TokenPlatform.RPCS3,
                 LevelId = level1.LevelId,
                 ScoreSubmitted = context.Time.Now,
-                Score = 420,
+                Score = 420 * i,
                 ScoreType = 3,
                 PublisherId = user.UserId,
-                Rank = 1,
+                Rank = 0, // Doesn't matter here
 
                 #pragma warning disable CS0618 // obsoletion
                 PlayerIdsRaw = [user.UserId.ToString(), friend.UserId.ToString()],
                 #pragma warning restore CS0618
             });
+        }
+        
         context.Database.SaveChanges();
+        context.Database.Refresh();
 
         // First migration cycle
 
-        this.RunJob(context, 2);
+        this.RunJob(context, 5);
 
-        IEnumerable<ScoreWithRank> userScores = context.Database.GetTopScoresByUser(user, 50, 0, 1, showDuplicates: true).Items;
+        IEnumerable<ScoreWithRank> userScores = context.Database.GetTopScoresByUser(user, 50, 0, 3, showDuplicates: true).Items;
         Assert.That(userScores.Count(), Is.EqualTo(5));
 
         foreach (ScoreWithRank userScore in userScores)
@@ -76,37 +81,50 @@ public class LevelScoreMigrationTests : GameServerTest
             Assert.That(userPlayer, Is.Not.Null);
             Assert.That(friendPlayer, Is.Not.Null);
 
+            Assert.That(userPlayer!.UserId.ToString(), Is.EqualTo(user.UserId.ToString()));
+            Assert.That(friendPlayer!.UserId.ToString(), Is.EqualTo(friend.UserId.ToString()));
+
+            // Assert that GameUsers were also included
+            Assert.That(userPlayer.User, Is.Not.Null);
+            Assert.That(friendPlayer.User, Is.Not.Null);
+
             Assert.That(userPlayer.User!.UserId.ToString(), Is.EqualTo(user.UserId.ToString()));
             Assert.That(friendPlayer.User!.UserId.ToString(), Is.EqualTo(friend.UserId.ToString()));
         }
+
+        context.Database.Refresh();
 
         // Add a few new scores, and then re-migrate. The RunJob() method will effectively reset job state for us,
         // so we can be sure that the job will try to re-migrate already migrated scores.
         // Test whether the job execution itself has skipped migration of such scores by counting the player rows.
         GameLevel level2 = context.CreateLevel(friend);
 
-        context.Database.GameScores.Add(new GameScore()
+        for (int i = 1; i <= 5; i++)
+        {
+            context.Database.GameScores.Add(new GameScore()
             {
                 Game = TokenGame.LittleBigPlanet2,
                 Platform = TokenPlatform.PS3,
                 LevelId = level2.LevelId,
                 ScoreSubmitted = context.Time.Now,
-                Score = 420,
+                Score = 12345 * i,
                 ScoreType = 3,
                 PublisherId = user.UserId,
-                Rank = 1,
+                Rank = 0, // Doesn't matter here
 
                 #pragma warning disable CS0618 // obsoletion
-                PlayerIdsRaw = [user.UserId.ToString(), friend.UserId.ToString()],
+                PlayerIdsRaw = [friend.UserId.ToString(), user.UserId.ToString()],
                 #pragma warning restore CS0618
             });
+        }
         context.Database.SaveChanges();
+        context.Database.Refresh();
 
         // Second migration cycle
 
-        this.RunJob(context, 2);
+        this.RunJob(context, 10);
 
-        userScores = context.Database.GetTopScoresByUser(user, 50, 0, 1, showDuplicates: true).Items;
+        userScores = context.Database.GetTopScoresByUser(user, 50, 0, 3, showDuplicates: true).Items;
         Assert.That(userScores.Count(), Is.EqualTo(10));
 
         foreach (ScoreWithRank userScore in userScores)
@@ -122,6 +140,13 @@ public class LevelScoreMigrationTests : GameServerTest
 
             Assert.That(userPlayer, Is.Not.Null);
             Assert.That(friendPlayer, Is.Not.Null);
+
+            Assert.That(userPlayer!.UserId.ToString(), Is.EqualTo(user.UserId.ToString()));
+            Assert.That(friendPlayer!.UserId.ToString(), Is.EqualTo(friend.UserId.ToString()));
+
+            // Assert that GameUsers were also included
+            Assert.That(userPlayer.User, Is.Not.Null);
+            Assert.That(friendPlayer.User, Is.Not.Null);
 
             Assert.That(userPlayer.User!.UserId.ToString(), Is.EqualTo(user.UserId.ToString()));
             Assert.That(friendPlayer.User!.UserId.ToString(), Is.EqualTo(friend.UserId.ToString()));
