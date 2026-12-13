@@ -81,7 +81,7 @@ public class MetadataEndpoints : EndpointGroup
 
         // LittleBigPlanet Vita (via Patchwork) resolves CDNHostName/TelemetryServer as a raw DNS
         // hostname, not a URL, so a full "https://host/lbp" value never resolves (confirmed against
-        // multiple stock Refresh instances). Send Vita clients the bare host; every other platform
+        // multiple stock Refresh instances). Send Vita clients the bare host; every other game
         // keeps the full configured URL.
         string configStorageUrl = token.TokenGame == TokenGame.LittleBigPlanetVita
             ? GetBareHost(config.GameConfigStorageUrl)
