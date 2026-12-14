@@ -126,7 +126,6 @@ public class TestContext : IDisposable
         return this.Database.GenerateTokenForUser(user ?? this.CreateUser(), type, game, platform, ipAddress ?? "0.0.0.0", tokenExpirySeconds);
     }
 
-    // Not changing default role to NewUser because I don't want to potentially break over 500 usages.
     public GameUser CreateUser(string? username = null, GameUserRole role = GameUserRole.User, bool verifyEmail = true)
     {
         username ??= this.UserIncrement.ToString();

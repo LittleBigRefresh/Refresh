@@ -77,7 +77,6 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/unfavourite/slot/user/22432", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NewUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
@@ -111,7 +110,6 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/unfavourite/user/lel420", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NewUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
@@ -156,7 +154,6 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/rate/user/{level.LevelId}", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NewUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
@@ -188,7 +185,6 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/tag/user/{level.LevelId}", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NewUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
@@ -264,7 +260,6 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(context.Database.GetTotalCompletionsForLevelByUser(level, user), Is.EqualTo(7));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NewUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
@@ -312,7 +307,6 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync("/lbp/grief", new StringContent("these")).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NewUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
         context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
