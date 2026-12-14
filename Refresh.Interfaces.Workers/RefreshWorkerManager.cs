@@ -31,6 +31,7 @@ public static class RefreshWorkerManager
         manager.AddJob<MoveSubjectsOutOfGamePhotosMigration>();
         manager.AddJob<MovePlayersOutOfLevelScoresMigration>();
         manager.AddJob<CorrectLevelModdedStatusMigration>();
+        manager.AddJob<ResetInvalidFaceIconsMigration>();
 
         return manager;
     }

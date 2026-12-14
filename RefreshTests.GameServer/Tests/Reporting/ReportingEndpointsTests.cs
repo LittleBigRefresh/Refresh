@@ -1,7 +1,12 @@
 using System.Reflection;
+using System.Net;
+using System.Text;
+using System.Security.Cryptography;
 using Refresh.Common.Helpers;
+using Refresh.Core.Configuration;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
+using Refresh.Database.Models;
 using Refresh.Database.Models.Users;
 using RefreshTests.GameServer.Extensions;
 using Refresh.Database.Models.Levels;
@@ -9,6 +14,7 @@ using Refresh.Database.Models.Photos;
 using Refresh.Database.Models.Reports;
 using Refresh.Interfaces.Game.Types.Report;
 using Refresh.Database.Models.Relations;
+using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 
 namespace RefreshTests.GameServer.Tests.Reporting;
 
@@ -251,6 +257,7 @@ public class ReportingEndpointsTests : GameServerTest
         GameLevel level = context.CreateLevel(user);
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
@@ -306,6 +313,7 @@ public class ReportingEndpointsTests : GameServerTest
         GameLevel level = context.Database.GetStoryLevelById(100000);
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
@@ -360,6 +368,7 @@ public class ReportingEndpointsTests : GameServerTest
         user.RedirectGriefReportsToPhotos = true;
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
@@ -414,6 +423,7 @@ public class ReportingEndpointsTests : GameServerTest
         user.RedirectGriefReportsToPhotos = true;
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
@@ -601,5 +611,98 @@ public class ReportingEndpointsTests : GameServerTest
         Assert.That(relation4.PlayerNumber, Is.EqualTo(4));
         Assert.That(relation4.UserId, Is.Null);
         Assert.That(relation4.User, Is.Null);
+    }
+
+    // Make sure that reports converted to GamePhotos are also limited by the temporary photo limit
+    [Test]
+    [TestCase(4, 4, 1)]
+    public void ReportPhotoRedirectionsGetRateLimitedTemporarily(int photoQuota, int uploadAttemptsAfterExceeding, int timeSpanHours)
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser("thepublisher");
+        GameLevel level = context.CreateLevel(user);
+
+        // Prepare config and user
+        context.Database.UpdateUserData(user, new ApiUpdateUserRequest
+        {
+            RedirectGriefReportsToPhotos = true
+        });
+
+        GameServerConfig config = context.Server.Value.GameServerConfig;
+        EntityUploadRateLimitProperties uploadConfig = new()
+        {
+            Enabled = true,
+            UploadQuota = photoQuota,
+            TimeSpanHours = timeSpanHours,
+        };
+        config.NormalUserPermissions.PhotoUploadRateLimit = uploadConfig;
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, user);
+        int publishAttempts = 0;
+
+        // Not blocked yet
+        Assert.That(context.Database.GetUploadRateLimit(user, GameDatabaseEntity.Photo), Is.Null);
+        Assert.That(context.Database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadConfig.UploadQuota), Is.Null);
+
+        // Fill up half of quota
+        publishAttempts += SpamUploadUniqueReports(context, uploadConfig.UploadQuota / 2, client, publishAttempts, level);
+        context.Database.Refresh();
+
+        // There is rate-limit data in DB, but the rate-limit hasn't been triggered yet
+        EntityUploadRateLimit? uploadLimit = context.Database.GetUploadRateLimit(user, GameDatabaseEntity.Photo);
+        Assert.That(uploadLimit, Is.Not.Null);
+        Assert.That(uploadLimit!.UploadCount, Is.EqualTo(uploadConfig.UploadQuota / 2));
+        Assert.That(context.Database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadConfig.UploadQuota), Is.Null);
+        
+        // Try to upload more reports to reach quota
+        publishAttempts += SpamUploadUniqueReports(context, uploadConfig.UploadQuota / 2, client, publishAttempts, level);
+        context.Database.Refresh();
+
+        // Ensure there were no notifications sent
+        Assert.That(context.Database.GetNotificationCountByUser(user), Is.Zero);
+
+        // There is rate-limit data in DB, and the rate-limit has been triggered
+        uploadLimit = context.Database.GetUploadRateLimit(user, GameDatabaseEntity.Photo);
+        Assert.That(uploadLimit, Is.Not.Null);
+        Assert.That(uploadLimit!.UploadCount, Is.EqualTo(uploadConfig.UploadQuota));
+        Assert.That(context.Database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadConfig.UploadQuota), Is.Not.Null);
+
+        // reports are blocked
+        publishAttempts += SpamUploadUniqueReports(context, uploadAttemptsAfterExceeding, client, publishAttempts, level, Unauthorized);
+        context.Database.Refresh();
+
+        // Check amount of reports, and ensure there were notifications sent for every failed report
+        Assert.That(context.Database.GetTotalPhotosByUser(user), Is.EqualTo(uploadConfig.UploadQuota));
+        Assert.That(context.Database.GetNotificationCountByUser(user), Is.EqualTo(uploadAttemptsAfterExceeding));
+
+        // Expire limit naturally by trying to publish again later
+        context.Time.TimestampMilliseconds = 1000 * 60 * 60 * timeSpanHours + 10;
+        publishAttempts += SpamUploadUniqueReports(context, uploadAttemptsAfterExceeding, client, publishAttempts, level);
+        context.Database.Refresh();
+
+        // there are more reports now, and no new notifications
+        Assert.That(context.Database.GetTotalPhotosByUser(user), Is.EqualTo(uploadConfig.UploadQuota * 2));
+        Assert.That(context.Database.GetNotificationCountByUser(user), Is.EqualTo(uploadAttemptsAfterExceeding));
+    }
+
+    private int SpamUploadUniqueReports(TestContext context, int uploads, HttpClient client, int startIndex, GameLevel level, HttpStatusCode expectedStatus = OK)
+    {
+        for (int i = 0; i < uploads; i++)
+        {
+            // Upload our """photo"""
+            ReadOnlySpan<byte> imageResource = new(Encoding.ASCII.GetBytes($"TEX  {startIndex + i}"));
+            string imageHash = BitConverter.ToString(SHA1.HashData(imageResource)).Replace("-", "").ToLower();
+
+            HttpResponseMessage message = client.PostAsync($"/lbp/upload/{imageHash}", new ReadOnlyMemoryContent(imageResource.ToArray())).Result;
+            Assert.That(message.StatusCode, Is.EqualTo(OK));
+
+            // Upload report
+            SerializedGriefReport report = context.CreateGriefReport(imageHash, level, []);
+
+            message = client.PostAsync($"/lbp/grief", new StringContent(report.AsXML())).Result;
+            Assert.That(message.StatusCode, Is.EqualTo(expectedStatus));
+        }
+
+        return uploads;
     }
 }
