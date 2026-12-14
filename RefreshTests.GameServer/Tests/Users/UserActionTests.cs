@@ -1,6 +1,9 @@
 ﻿using System.Net;
+using System.Reflection;
 using System.Security.Cryptography;
 using Refresh.Common.Constants;
+using Refresh.Common.Helpers;
+using Refresh.Core.Services;
 using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Users;
@@ -11,6 +14,8 @@ namespace RefreshTests.GameServer.Tests.Users;
 
 public class UserActionTests : GameServerTest
 {
+    private static readonly byte[] TestPng = ResourceHelper.ReadResource("RefreshTests.GameServer.Resources.1x1.png", Assembly.GetExecutingAssembly());
+
     [Test]
     public void RenamesUser()
     {
@@ -153,6 +158,28 @@ public class UserActionTests : GameServerTest
     }
 
     [Test]
+    public void RejectAipiBlockedIcon()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+
+        ReadOnlySpan<byte> data = "TEX "u8;
+        string hash = BitConverter.ToString(SHA1.HashData(data)).Replace("-", "").ToLower();
+        context.GetDataStore().WriteToStore(hash, data);
+        context.GetDataStore().WriteToStore("png/" + hash, TestPng); // pretend that our test PNG is the conversion of our test TEX
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet3, TokenPlatform.PS3, user);
+
+        SerializedUpdateDataPlanets request = new()
+        {
+            IconHash = hash,
+        };
+        HttpResponseMessage response = client.PostAsync($"/lbp/updateUser", new StringContent(request.AsXML())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(UnprocessableContent));
+    }
+
+    [Test]
     public void AcceptValidFaceIcons()
     {
         using TestContext context = this.GetServer();
@@ -188,14 +215,17 @@ public class UserActionTests : GameServerTest
         ReadOnlySpan<byte> yayData = "TEX yay"u8;
         string yayHash = BitConverter.ToString(SHA1.HashData(yayData)).Replace("-", "").ToLower();
         context.GetDataStore().WriteToStore(yayHash, yayData);
+        context.GetDataStore().WriteToStore("png/" + yayHash, TestPng);
 
         ReadOnlySpan<byte> mehData = "TEX meh"u8;
         string mehHash = BitConverter.ToString(SHA1.HashData(mehData)).Replace("-", "").ToLower();
         context.GetDataStore().WriteToStore(mehHash, mehData);
+        context.GetDataStore().WriteToStore("png/" + mehHash, TestPng);
 
         ReadOnlySpan<byte> booData = "TEX boo"u8;
         string booHash = BitConverter.ToString(SHA1.HashData(booData)).Replace("-", "").ToLower();
         context.GetDataStore().WriteToStore(booHash, booData);
+        context.GetDataStore().WriteToStore("png/" + booHash, TestPng);
 
         // bad yay icon
         SerializedUpdateDataPlanets request = new()
@@ -265,6 +295,22 @@ public class UserActionTests : GameServerTest
         context.Database.DisallowAsset(badHash, GameAssetType.Texture, "");
 
        this.TryUpdateProfileWithInvalidFaceIcon(context, client, badHash, Unauthorized);
+    }
+
+    [Test]
+    public void RejectFaceIconIfAipiBlocked()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser();
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet3, TokenPlatform.PS3, user);
+
+        ReadOnlySpan<byte> badData = "TEX d"u8;
+        string badHash = BitConverter.ToString(SHA1.HashData(badData)).Replace("-", "").ToLower();
+        context.GetDataStore().WriteToStore(badHash, badData);
+        context.GetDataStore().WriteToStore("png/" + badHash, TestPng); // pretend that our test PNG is the conversion of our test TEX
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+
+       this.TryUpdateProfileWithInvalidFaceIcon(context, client, badHash, UnprocessableContent);
     }
 
     [Test]

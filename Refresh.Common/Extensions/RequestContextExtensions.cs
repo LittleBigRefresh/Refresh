@@ -95,7 +95,7 @@ public static class RequestContextExtensions
             return false;
 
         // are we on a supported version?
-        if (version.Major < requiredMajor || version.Minor < requiredMinor)
+        if ((version.Major < requiredMajor) || (version.Major == requiredMajor && version.Minor < requiredMinor))
             return false;
 
         // if everything held up, this client is up to date on security patches!
