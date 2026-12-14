@@ -50,7 +50,12 @@ public partial class GameDatabaseContext // Reports
     [Pure]
     public GameGriefReport? GetReportById(int id) =>
         this.GameGriefReportsIncluded.FirstOrDefault(r => r.ReportId == id);
+
+    public GameGriefReport? GetReportByScreenshotHash(string photoHash) =>
+        this.GameGriefReportsIncluded.FirstOrDefault(r => r.PhotoAssetHash == photoHash);
     
+    public int GetTotalGriefReportCount() => this.GameGriefReports.Count();
+
     [Pure]
     public DatabaseList<GameGriefReport> GetReportsByStatus(GriefReportStatus status, int count, int skip) =>
         new(this.GameGriefReportsIncluded
