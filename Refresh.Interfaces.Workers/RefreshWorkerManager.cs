@@ -29,7 +29,9 @@ public static class RefreshWorkerManager
         manager.AddJob<CorrectWebsitePinProgressPlatformMigration>();
         manager.AddJob<CalculateScoreRanksMigration>();
         manager.AddJob<MoveSubjectsOutOfGamePhotosMigration>();
+        manager.AddJob<MovePlayersOutOfLevelScoresMigration>();
         manager.AddJob<CorrectLevelModdedStatusMigration>();
+        manager.AddJob<ResetInvalidFaceIconsMigration>();
 
         return manager;
     }

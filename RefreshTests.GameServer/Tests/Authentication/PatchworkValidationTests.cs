@@ -47,6 +47,10 @@ public class PatchworkValidationTests
     [TestCase(false, "LBPPSP CLIENT", 1, 0)]
     [TestCase(false, "MM CHTTPClient LBP2 1.33", 1, 0)]
     [TestCase(false, "MM CHTTPClient LBP2 1.0", 1, 0)]
+    // versions which are higher than required are allowed
+    [TestCase(true, "PatchworkLBP2 1.4", 1, 3)]
+    [TestCase(true, "PatchworkLBP2 2.0", 1, 3)]
+    [TestCase(true, "PatchworkLBP2 2.4", 1, 3)]
     public void PatchworkVersionValidates(bool expected, string userAgent, int major, int minor, bool allowNoJoinKeyMarker = false)
     {
         Assert.That(RequestContextExtensions.IsPatchworkVersionValid(userAgent, major, minor, allowNoJoinKeyMarker), Is.EqualTo(expected));
