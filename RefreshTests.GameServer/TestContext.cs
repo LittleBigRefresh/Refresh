@@ -222,17 +222,17 @@ public class TestContext : IDisposable
         }
     }
 
-    public GameScore SubmitScore(int score, byte type, GameLevel level, GameUser user, TokenGame game, TokenPlatform platform, IList<GameUser>? players = null)
+    public GameScore SubmitScore(int score, byte type, GameLevel level, GameUser user, TokenGame game, TokenPlatform platform, List<GameUser>? players = null)
     {
         SerializedScore scoreObject = new()
         {
             Host = true,
             Score = score,
             ScoreType = type,
+            PlayerUsernames = players?.Select(u => u.Username).ToList() ?? [user.Username],
         };
-        
-        players ??= [user];
-        GameScore submittedScore = this.Database.SubmitScore(scoreObject, user, level, game, platform, players);
+
+        GameScore submittedScore = this.Database.SubmitScore(scoreObject, user, level, game, platform);
         Assert.That(submittedScore, Is.Not.Null);
 
         return submittedScore;
