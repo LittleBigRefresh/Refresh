@@ -4,7 +4,7 @@ using Refresh.Database.Models.Users;
 namespace Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Users;
 
 [JsonObject(NamingStrategyType = typeof(CamelCaseNamingStrategy))]
-public class ApiMinimalUserResponse : IApiResponse, IDataConvertableFrom<ApiMinimalUserResponse, GameUser>
+public class ApiGameUserResponse : IApiResponse, IDataConvertableFrom<ApiGameUserResponse, GameUser>
 {
     public required string UserId { get; set; }
     public required string Username { get; set; }
@@ -12,11 +12,11 @@ public class ApiMinimalUserResponse : IApiResponse, IDataConvertableFrom<ApiMini
     public required string VitaIconHash { get; set; }
     public required string BetaIconHash { get; set; }
     
-    public static ApiMinimalUserResponse? FromOld(GameUser? old, DataContext dataContext)
+    public static ApiGameUserResponse? FromOld(GameUser? old, DataContext dataContext)
     {
         if (old == null) return null;
 
-        return new ApiMinimalUserResponse
+        return new ApiGameUserResponse
         {
             UserId = old.UserId.ToString(),
             Username = old.Username,
@@ -26,6 +26,6 @@ public class ApiMinimalUserResponse : IApiResponse, IDataConvertableFrom<ApiMini
         };
     }
 
-    public static IEnumerable<ApiMinimalUserResponse> FromOldList(IEnumerable<GameUser> oldList, DataContext dataContext) 
+    public static IEnumerable<ApiGameUserResponse> FromOldList(IEnumerable<GameUser> oldList, DataContext dataContext) 
         => oldList.Select(old => FromOld(old, dataContext)).ToList()!;
 }
