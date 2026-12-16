@@ -44,15 +44,16 @@ public partial class GameDatabaseContext // Assets
     }
 
     // TODO: optimize this by returning a list of GameAsset instead
-    public IEnumerable<string> GetAssetDependencies(GameAsset asset) 
+    public IQueryable<string> GetAssetDependencies(GameAsset asset) 
         => this.AssetDependencyRelations.Where(a => a.Dependent == asset.AssetHash)
-            .AsEnumerable()
             .Select(a => a.Dependency);
     
     // TODO: optimize this by returning a list of GameAsset instead
-    public IEnumerable<string> GetAssetDependents(GameAsset asset) 
-        => this.AssetDependencyRelations.Where(a => a.Dependency == asset.AssetHash)
-            .AsEnumerable()
+    public IQueryable<string> GetAssetDependents(GameAsset asset) 
+        => this.GetAssetDependents(asset.AssetHash);
+    
+    public IQueryable<string> GetAssetDependents(string hash) 
+        => this.AssetDependencyRelations.Where(a => a.Dependency == hash)
             .Select(a => a.Dependent);
 
     public void AddOrOverwriteAssetDependencyRelations(string dependent, IEnumerable<string> dependencies)
