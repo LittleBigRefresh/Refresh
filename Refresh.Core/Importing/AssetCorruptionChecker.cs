@@ -20,12 +20,9 @@ namespace Refresh.Core.Importing;
 
 public class AssetCorruptionChecker : Importer
 {
-    private readonly IDateTimeProvider _timeProvider;
-    
-    public AssetCorruptionChecker(Logger? logger = null, IDateTimeProvider? timeProvider = null) : base(logger)
+    public AssetCorruptionChecker(Logger? logger = null) : base(logger)
     {
-        timeProvider ??= new SystemDateTimeProvider();
-        this._timeProvider = timeProvider;
+
     }
 
     public void DeleteCorruptAssetsFromStore(GameDatabaseProvider databaseProvider, IDataStore dataStore)

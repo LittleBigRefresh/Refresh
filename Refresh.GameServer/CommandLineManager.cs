@@ -103,6 +103,12 @@ internal class CommandLineManager
         
         [Option("ask-for-verification", HelpText = "Sends a verification code to confirm a user's identity over an untrusted channel. Username or Email options are required if this is set.")]
         public bool AskUserForVerification { get; set; }
+
+        [Option("delete-corrupt-assets", HelpText = "Deletes all corrupt normal, PSP, and PNG assets from data store (by comparing the hashes from their filenames against their content). "
+            + "The publishers of the levels, playlists, photos, planets, and challenge scores, which depend on these assets, will be notified if necessary. "
+            + "Corrupt icons will be reset, photos whose images are all corrupt will be deleted, and challenge scores with corrupt ghost asset will be deleted."
+            + "CAUTION: Please back up your datastore folder and database, incase anything goes wrong here!")]
+        public bool DeleteCorruptAssets { get; set; }
     }
 
     internal void StartWithArgs(string[] args)
@@ -158,6 +164,10 @@ internal class CommandLineManager
         else if (options.ImportImages)
         {
             this._server.ImportImages();
+        }
+        else if (options.DeleteCorruptAssets)
+        {
+            this._server.DeleteCorruptAssets();
         }
         else if (options.FlagModdedLevels)
         {
