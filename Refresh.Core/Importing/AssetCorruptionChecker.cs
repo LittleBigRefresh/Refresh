@@ -66,7 +66,7 @@ public class AssetCorruptionChecker : Importer
                     }
 
                     // if the filename isn't actually a hash, skip it, since we're going to use that hash to check the asset.
-                    string hash = isPsp ? path[4..] : path;
+                    string hash = (isPsp || isPng) ? path[4..] : path;
                     if (!CommonPatterns.Sha1Regex().IsMatch(hash))
                     {
                         this.Info($"Filename '{hash}' from path '{path}' doesn't seem to have a hash as its name, skipping.");
@@ -78,10 +78,9 @@ public class AssetCorruptionChecker : Importer
 
                     if (realHash == hash)
                     {
-                        this.Info($"Filename '{path}' has supposed hash '{path}', but real hash is '{realHash}'! We will delete it.");
+                        this.Info($"Filename '{hash}' has a matching hash with '{path}', it is not corrupt. Skipping.");
                         continue;
                     }
-
 
                     GameUser? uploader = isPng ? null : database.GetAssetFromHash(hash)?.OriginalUploader;
 
@@ -126,6 +125,8 @@ public class AssetCorruptionChecker : Importer
         }
         Task.WaitAll(tasks);
         tasks = new Task[taskCount]; // reset for next part
+
+        this.Info($"We've found and deleted {deleted} corrupt assets in total, moving on.");
         
         // Part 2: Traverse non-PSP asset dependents and try to gather all affected entities that way.
         // Don't need to do this for assets from /png.
@@ -253,6 +254,9 @@ public class AssetCorruptionChecker : Importer
         }
         Task.WaitAll(tasks);
         tasks = new Task[taskCount]; // reset for next part
+
+        this.Info($"Found {affectedLevels.Count} levels, {affectedUsers.Count} users, {affectedPlaylists} playlists, {affectedPhotos} photos,"
+            + $" and {affectedScores} challenge scores which depend on corrupt assets.");
 
         this.Info($"Part 4: Handling DB entities which depend on our deleted assets.");
 
