@@ -56,17 +56,16 @@ public class AssetCorruptionChecker : Importer
                 while (pathsToProcess.TryTake(out string? path) && path != null)
                 {
                     bool isPsp = path.StartsWith("psp/");
-                    bool isPng = path.StartsWith("png/");
 
-                    // Skip asset if it has a /, but it's not in /psp or /png
-                    if (path.Contains('/') && !isPsp && !isPng)
+                    // Skip asset if it has a /, but it's not in /psp
+                    if (path.Contains('/') && !isPsp)
                     {
-                        this.Info($"File '{path}' doesn't seem to be from data store root, /psp, or /png sub-directories, skipping.");
+                        this.Info($"File '{path}' doesn't seem to be from data store root or from /psp, skipping.");
                         continue;
                     }
 
                     // if the filename isn't actually a hash, skip it, since we're going to use that hash to check the asset.
-                    string hash = (isPsp || isPng) ? path[4..] : path;
+                    string hash = isPsp ? path[4..] : path;
                     if (!CommonPatterns.Sha1Regex().IsMatch(hash))
                     {
                         this.Info($"Filename '{hash}' from path '{path}' doesn't seem to have a hash as its name, skipping.");
@@ -82,36 +81,25 @@ public class AssetCorruptionChecker : Importer
                         continue;
                     }
 
-                    GameUser? uploader = isPng ? null : database.GetAssetFromHash(hash)?.OriginalUploader;
+                    GameUser? uploader = database.GetAssetFromHash(hash)?.OriginalUploader;
 
                     this.Info($"Filename '{path}' has supposed hash '{path}', but real hash is '{realHash}'! WE WILL DELETE IT!");
                     dataStore.RemoveFromStore(path);
 
-                    // Only do stuff with this asset's matching GameAsset if the file is not from /png,
-                    // because the filenames of /png files are the hashes of the image assets they were converted from.
-                    // Looking up in DB would get us the original asset's GameAsset, but we don't know whether the original asset is corrupt or not.
-                    // Additionally, since the original asset can only be in root or in /psp, it'll be scanned anyway.
-                    if (!isPng)
-                    {
-                        this.Info($"Deleting file '{path}'s GameAsset entry (if there is one).");
-                        database.RemoveAssetByHash(hash);
+                    this.Info($"Deleting file '{path}'s GameAsset entry (if there is one).");
+                    database.RemoveAssetByHash(hash);
 
-                        if (uploader != null)
-                        {
-                            // TODO optimize by moving recalculation to after the first part?
-                            this.Info($"Recalculating filesize quota usage of '{path}' uploader {uploader}.");
-                            database.RecalculateFilesizeQuotaForUser(uploader);
-                        }
+                    if (uploader != null)
+                    {
+                        // TODO optimize by moving recalculation to after the first part?
+                        this.Info($"Recalculating filesize quota usage of '{path}' uploader {uploader}.");
+                        database.RecalculateFilesizeQuotaForUser(uploader);
                     }
 
                     if (isPsp)
                     {
                         deletedPspAssetHashes.Add(hash);
                         this.Info($"Deletion of corrupt PSP asset '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
-                    }
-                    else if (isPng)
-                    {
-                        this.Info($"Deletion of corrupt PNG asset '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
                     }
                     else
                     {
@@ -129,7 +117,6 @@ public class AssetCorruptionChecker : Importer
         this.Info($"We've found and deleted {deleted} corrupt assets in total, moving on.");
         
         // Part 2: Traverse non-PSP asset dependents and try to gather all affected entities that way.
-        // Don't need to do this for assets from /png.
         this.Info($"Part 2: Looking for DB entities depending on assets we've just deleted from datastore root.");
         
         for (int i = 0; i < taskCount; i++)
