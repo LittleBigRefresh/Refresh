@@ -25,6 +25,10 @@ public class AipiService : EndpointService
     private readonly DiscordStaffService? _discord;
 
     private readonly ImageImporter _importer;
+
+    [UsedImplicitly]
+    public AipiService(Logger logger, IntegrationConfig config, ImportService import, DiscordStaffService? discord) : this(logger, config, import, discord, null)
+    {}
     
     [UsedImplicitly]
     public AipiService(Logger logger, IntegrationConfig config, ImportService import, DiscordStaffService? discord, HttpClient? client = null) : base(logger)
