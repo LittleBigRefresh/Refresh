@@ -30,26 +30,22 @@ public class AssetCorruptionChecker : Importer
         ConcurrentBag<string> pathsToProcess = new(dataStore.GetKeysFromStore());
         int deleted = 0;
 
-        this.Info($"Part 1: Gathering and deleting all corrupt assets in store.");
-
         int taskCount = Environment.ProcessorCount * 2;
         Task[] tasks = new Task[taskCount];
         
         ConcurrentBag<string> deletedNormalAssetHashes = new();
         ConcurrentBag<string> deletedPspAssetHashes = new();
 
+        // TODO should we also cache asset hash -> levels, users, etc?
         ConcurrentDictionary<string, string[]> dependentsCache = new();
 
-        // hashes of assets which were already traversed and handled in part 2
-        ConcurrentBag<string> traversedHashes = new();
-
-        // entity ID -> entity
-        // to not duplicate
         ConcurrentDictionary<int, GameLevel> affectedLevels = new();
         ConcurrentDictionary<ObjectId, GameUser> affectedUsers = new();
         ConcurrentDictionary<int, GamePlaylist> affectedPlaylists = new();
         ConcurrentDictionary<int, GamePhoto> affectedPhotos = new();
         ConcurrentDictionary<ObjectId, GameChallengeScore> affectedScores = new();
+
+        this.Info($"Part 1: Gathering and deleting all corrupt assets in store.");
         
         for (int i = 0; i < taskCount; i++)
         {
@@ -86,15 +82,27 @@ public class AssetCorruptionChecker : Importer
                         continue;
                     }
 
-                    GameUser? uploader = database.GetAssetFromHash(hash)?.OriginalUploader;
+
+                    GameUser? uploader = isPng ? null : database.GetAssetFromHash(hash)?.OriginalUploader;
 
                     this.Info($"Filename '{path}' has supposed hash '{path}', but real hash is '{realHash}'! WE WILL DELETE IT!");
                     dataStore.RemoveFromStore(path);
-                    database.RemoveAssetByHash(hash);
 
-                    if (uploader != null)
+                    // Only do stuff with this asset's matching GameAsset if the file is not from /png,
+                    // because the filenames of /png files are the hashes of the image assets they were converted from.
+                    // Looking up in DB would get us the original asset's GameAsset, but we don't know whether the original asset is corrupt or not.
+                    // Additionally, since the original asset can only be in root or in /psp, it'll be scanned anyway.
+                    if (!isPng)
                     {
-                        database.RecalculateFilesizeQuotaForUser(uploader);
+                        this.Info($"Deleting file '{path}'s GameAsset entry (if there is one).");
+                        database.RemoveAssetByHash(hash);
+
+                        if (uploader != null)
+                        {
+                            // TODO optimize by moving recalculation to after the first part?
+                            this.Info($"Recalculating filesize quota usage of '{path}' uploader {uploader}.");
+                            database.RecalculateFilesizeQuotaForUser(uploader);
+                        }
                     }
 
                     if (isPsp)
@@ -121,7 +129,7 @@ public class AssetCorruptionChecker : Importer
         
         // Part 2: Traverse non-PSP asset dependents and try to gather all affected entities that way.
         // Don't need to do this for assets from /png.
-        this.Info($"Part 32: Looking for affected DB entities for non-PSP assets.");
+        this.Info($"Part 2: Looking for DB entities depending on assets we've just deleted from datastore root.");
         
         for (int i = 0; i < taskCount; i++)
         {
@@ -144,11 +152,14 @@ public class AssetCorruptionChecker : Importer
                         // Have we already traversed it? If so, skip.
                         if (alreadyTraversedHashes.Contains(currentHash))
                         {
+                            this.Debug($"Asset '{currentHash}' was already traversed, skipping.");
                             continue;
                         }
 
+                        this.Debug($"Traversing asset '{currentHash}'...");
+
                         // Mark this hash as traversed
-                        traversedHashes.Add(currentHash);
+                        alreadyTraversedHashes.Add(currentHash);
 
                         // Get its dependents
                         dependentsCache.TryGetValue(currentHash, out string[]? dependents);
@@ -158,22 +169,31 @@ public class AssetCorruptionChecker : Importer
                             // If not already cached, get from DB and add to cache
                             dependents = database.GetAssetDependents(currentHash).ToArray();
                             dependentsCache[currentHash] = dependents;
+
+                            this.Info($"Fetched asset '{currentHash}'s {dependents.Length} dependents from DB.");
+                        }
+                        else
+                        {
+                            this.Debug($"Fetched asset '{currentHash}'s {dependents.Length} dependents from in-memory cache.");
                         }
 
                         // Look for entities which might be using this asset.
                         // Hopefully we don't have to cache these too.
                         foreach (GameLevel level in database.GetLevelsByAssetHash(currentHash).ToArray())
                         {
+                            this.Info($"Level {level} directly depends on asset '{currentHash}', adding to list.");
                             affectedLevels[level.LevelId] = level;
                         }
 
                         foreach (GameUser user in database.GetUsersByAssetHash(currentHash).ToArray())
                         {
+                            this.Info($"User {user} directly depends on asset '{currentHash}', adding to list.");
                             affectedUsers[user.UserId] = user;
                         }
 
                         foreach (GamePlaylist playlist in database.GetPlaylistsByAssetHash(currentHash).ToArray())
                         {
+                            this.Info($"Playlist {playlist.PlaylistId} directly depends on asset '{currentHash}', adding to list.");
                             affectedPlaylists[playlist.PlaylistId] = playlist;
                         }
 
@@ -181,13 +201,17 @@ public class AssetCorruptionChecker : Importer
                         // Since it's also not used on the website yet, and it's generally not critical, we don't need to notify the user.
                         foreach (GamePhoto photo in database.GetPhotosByImageHash(currentHash).ToArray())
                         {
+                            this.Info($"Photo {photo.PhotoId} directly depends on asset '{currentHash}', adding to list.");
                             affectedPhotos[photo.PhotoId] = photo;
                         }
 
                         foreach (GameChallengeScore score in database.GetChallengeScoresByAssetHash(currentHash).ToArray())
                         {
+                            this.Info($"Challenge score {score.ScoreId} directly depends on asset '{currentHash}', adding to list.");
                             affectedScores[score.ScoreId] = score;
                         }
+
+                        this.Info($"Finished handling asset '{currentHash}'.");
                     }
                 }
 
@@ -196,6 +220,8 @@ public class AssetCorruptionChecker : Importer
         }
         Task.WaitAll(tasks);
         tasks = new Task[taskCount]; // reset for next part
+
+        this.Info($"Part 3: Looking for DB entities depending on assets we've just deleted from datastore /psp directory.");
 
         // Part 3: Do the same but for PSP assets now
         // We're not tracking dependencies for PSP, so no need to traverse dependents here
@@ -211,11 +237,13 @@ public class AssetCorruptionChecker : Importer
                     // it's impossible to set any of their properties to PSP assets.
                     foreach (GameLevel level in database.GetLevelsByAssetHash(hash).ToArray())
                     {
+                        this.Info($"Level {level} directly depends on asset '{hash}', adding to list.");
                         affectedLevels[level.LevelId] = level;
                     }
 
                     foreach (GamePhoto photo in database.GetPhotosByImageHash(hash).ToArray())
                     {
+                        this.Info($"Photo {photo.PhotoId} directly depends on asset '{hash}', adding to list.");
                         affectedPhotos[photo.PhotoId] = photo;
                     }
                 }
@@ -225,6 +253,8 @@ public class AssetCorruptionChecker : Importer
         }
         Task.WaitAll(tasks);
         tasks = new Task[taskCount]; // reset for next part
+
+        this.Info($"Part 4: Handling DB entities which depend on our deleted assets.");
 
         // Part 4: Go through all entities we just discovered, apply edits to them (like resetting the image hashs),
         // and notify their publishers.
@@ -242,19 +272,11 @@ public class AssetCorruptionChecker : Importer
                     ConcurrentBag<string> deletedHashes = level.GameVersion == TokenGame.LittleBigPlanetPSP 
                         ? deletedPspAssetHashes
                         : deletedNormalAssetHashes;
+                    
+                    if (deletedHashes.Contains(level.IconHash))
+                    {
+                        this.Info($"Level {level}'s icon asset was corrupt, resetting icon and notifying '{level.PublisherUserId}'.");
 
-                    if (deletedHashes.Contains(level.RootResource))
-                    {
-                        if (level.PublisherUserId != null)
-                        {
-                            database.AddErrorNotification("Level asset corrupt", $"Hi, it appears the main asset of your level '{level.Title}' is corrupt. "
-                                + "This means nobody except for you can play the level. Please re-publish the level to fix this issue. We're sorry for the inconvenience.",
-                                level.PublisherUserId.Value);
-                        }
-                        
-                    }
-                    else if (deletedHashes.Contains(level.IconHash))
-                    {
                         if (level.PublisherUserId != null)
                         {
                             database.AddErrorNotification("Level icon reset", $"Hi, it appears the icon of your level '{level.Title}' is corrupt, so we have reset it. "
@@ -264,8 +286,24 @@ public class AssetCorruptionChecker : Importer
 
                         database.ResetLevelIcon(level);
                     }
-                    else if (level.PublisherUserId != null)
+
+                    if (deletedHashes.Contains(level.RootResource))
                     {
+                        // TODO maybe we should include the publisher GameUsers after all, just for the log messages.
+                        this.Info($"Level {level}'s root asset was corrupt, notifying '{level.PublisherUserId}'.");
+
+                        if (level.PublisherUserId != null)
+                        {
+                            database.AddErrorNotification("Level asset corrupt", $"Hi, it appears the main asset of your level '{level.Title}' is corrupt. "
+                                + "This means nobody except for you can play the level. Please re-publish the level to fix this issue. We're sorry for the inconvenience.",
+                                level.PublisherUserId.Value);
+                        }
+                        
+                    }
+                    else if (!deletedHashes.Contains(level.IconHash) && level.PublisherUserId != null)
+                    {
+                        this.Info($"Level {level} had one or more corrupt dependencies, notifying '{level.PublisherUserId}'.");
+
                         database.AddErrorNotification("Level dependencies corrupt", $"Hi, it appears at least one asset used in your level '{level.Title}' is corrupt "
                             + "This means the level might or might not load properly for others. Please re-publish the level to fix any issues caused by this. We're sorry for the inconvenience.",
                             level.PublisherUserId.Value);
@@ -281,6 +319,7 @@ public class AssetCorruptionChecker : Importer
                 {
                     // Reset any face icon found in our deleted asset list.
                     // No need to notify user probably.
+                    // TODO maybe log these too
                     database.UpdateUserFaceIcons(user,
                         deletedNormalAssetHashes.Contains(user.YayFaceHash) ? "0" : user.YayFaceHash,
                         deletedNormalAssetHashes.Contains(user.MehFaceHash) ? "0" : user.MehFaceHash,
@@ -292,18 +331,24 @@ public class AssetCorruptionChecker : Importer
 
                     if (resetMainIcon)
                     {
+                        this.Info($"User {user}'s main profile icon was corrupt, resetting icon and notifying.");
+
                         database.AddErrorNotification("Main avatar reset", "Hi, it appears your LBP mainline/website profile icon is corrupt, so we have reset it. "
                             + "If you want to use the icon, please update your profile to use it again. We're sorry for the inconvenience.",
                             user);
                     }
                     if (resetVitaIcon)
                     {
+                        this.Info($"User {user}'s vita profile icon was corrupt, resetting icon and notifying.");
+
                         database.AddErrorNotification("Vita avatar reset", "Hi, it appears your LBP Vita profile icon is corrupt, so we have reset it. "
                             + "If you want to use the icon, please update your profile to use it again. We're sorry for the inconvenience.",
                             user);
                     }
                     if (resetBetaIcon)
                     {
+                        this.Info($"User {user}'s beta profile icon was corrupt, resetting icon and notifying.");
+                        
                         database.AddErrorNotification("Beta avatar reset", "Hi, it appears your LBP Beta Build profile icon is corrupt, so we have reset it. "
                             + "If you want to use the icon, please update your profile to use it again. We're sorry for the inconvenience.",
                             user);
@@ -317,24 +362,32 @@ public class AssetCorruptionChecker : Importer
                     // Now check the user's planets (we really should move them to their own table already)
                     if (deletedNormalAssetHashes.Contains(user.Lbp2PlanetsHash))
                     {
+                        this.Info($"User {user}'s LBP2 planet root asset was corrupt, notifying.");
+                        
                         database.AddErrorNotification("Planet asset corrupt", "Hi, it appears the main asset of your LBP2 planet decorations is corrupt. "
                             + "This means nobody except for you will be able to see them. Please re-publish the decorations to fix this issue. We're sorry for the inconvenience.",
                             user);
                     }
                     else if (deletedNormalAssetHashes.Contains(user.Lbp3PlanetsHash))
                     {
+                        this.Info($"User {user}'s LBP3 planet root asset was corrupt, notifying.");
+                        
                         database.AddErrorNotification("Planet asset corrupt", "Hi, it appears the main asset of your LBP3 planet decorations is corrupt. "
                             + "This means nobody except for you will be able to see them. Please re-publish the decorations to fix this issue. We're sorry for the inconvenience.",
                             user);
                     }
                     else if (deletedNormalAssetHashes.Contains(user.VitaPlanetsHash))
                     {
+                        this.Info($"User {user}'s Vita planet root asset was corrupt, notifying.");
+                        
                         database.AddErrorNotification("Planet asset corrupt", "Hi, it appears the main asset of your LBP3 planet decorations is corrupt. "
                             + "This means nobody except for you will be able to see them. Please re-publish the decorations to fix this issue. We're sorry for the inconvenience.",
                             user);
                     }
                     else if (deletedNormalAssetHashes.Contains(user.BetaPlanetsHash))
                     {
+                        this.Info($"User {user}'s Beta planet root asset was corrupt, notifying.");
+                        
                         database.AddErrorNotification("Planet asset corrupt", "Hi, it appears the main asset of your LBP Vita planet decorations is corrupt. "
                             + "This means nobody except for you will be able to see them. Please re-publish the decorations to fix this issue. We're sorry for the inconvenience.",
                             user);
@@ -342,6 +395,8 @@ public class AssetCorruptionChecker : Importer
                     // Now it can only be planet decoration dependencies (since they use level assets as root)
                     else
                     {
+                        this.Info($"User {user} has a planet with corrupt dependencies, notifying.");
+                        
                         database.AddErrorNotification("Planet dependencies corrupt", "Hi, it appears that the planet decorations you're using for one of more games is using corrupt assets. "
                             + "This means others might or might not be able to see them. Please re-publish your decorations to fix any potential issues caused by this. We're sorry for the inconvenience.",
                             user);
@@ -355,6 +410,8 @@ public class AssetCorruptionChecker : Importer
 
                 foreach (GamePlaylist playlist in affectedPlaylists.Values)
                 {
+                    this.Info($"Playlist {playlist.PlaylistId} has a corrupt icon hash, resetting icon and notifying '{playlist.PublisherId}'.");
+
                     // Playlists only have an icon, so don't bother looking it up.
                     database.ResetPlaylistIcon(playlist);
 
@@ -389,6 +446,8 @@ public class AssetCorruptionChecker : Importer
 
                     if (isLargeImageCorrupt && isMediumImageCorrupt && isSmallImageCorrupt)
                     {
+                        this.Info($"All of photo {photo.PhotoId}'s image assets were corrupt, deleting photo and notifying '{photo.PublisherId}'.");
+
                         // Can't save this photo anymore since every image is corrupt!
                         database.RemovePhoto(photo);
                         deletedPhotoCountPerUser.Add(photo.PublisherId, deletedPhotoCountPerUser.GetValueOrDefault(photo.PublisherId));
@@ -398,19 +457,19 @@ public class AssetCorruptionChecker : Importer
                     // This is potentially lossy, but whatever, won't be too much of an issue.
                     if (!isLargeImageCorrupt)
                     {
+                        this.Info($"Some of photo {photo.PhotoId}'s image assets were corrupt, overwriting with large image '{photo.LargeAssetHash}' and notifying '{photo.PublisherId}'.");
                         database.UpdatePhotoImages(photo, photo.LargeAssetHash, photo.LargeAssetHash, photo.LargeAssetHash);
                     }
                     else if (!isMediumImageCorrupt)
                     {
+                        this.Info($"Some of photo {photo.PhotoId}'s image assets were corrupt, overwriting with medium image '{photo.LargeAssetHash}' and notifying '{photo.PublisherId}'.");
                         database.UpdatePhotoImages(photo, photo.MediumAssetHash, photo.MediumAssetHash, photo.MediumAssetHash);
                     }
                     else
                     {
+                        this.Info($"Some of photo {photo.PhotoId}'s image assets were corrupt, overwriting with small image '{photo.LargeAssetHash}' and notifying '{photo.PublisherId}'.");
                         database.UpdatePhotoImages(photo, photo.SmallAssetHash, photo.SmallAssetHash, photo.SmallAssetHash);
                     }
-
-                    database.SaveChanges();
-                    database.Refresh();
                 }
 
                 foreach (KeyValuePair<ObjectId, int> pair in deletedPhotoCountPerUser)
@@ -430,6 +489,7 @@ public class AssetCorruptionChecker : Importer
                 // Just delete them and notify their publishers
                 foreach (GameChallengeScore score in affectedScores.Values)
                 {
+                    this.Info($"Challenge score {score.ScoreId}'s ghost asset was corrupt, deleting and notifying '{score.PublisherUserId}'.");
                     database.RemoveChallengeScore(score);
                     deletedScoreCountPerUser.Add(score.PublisherUserId, deletedScoreCountPerUser.GetValueOrDefault(score.PublisherUserId));
                 }
@@ -442,5 +502,7 @@ public class AssetCorruptionChecker : Importer
                 }
             })
         ]);
+
+        this.Info($"We are DONE!");
     }
 }
