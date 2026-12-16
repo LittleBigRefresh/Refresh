@@ -705,6 +705,18 @@ public partial class GameDatabaseContext // Users
             user.FilesizeQuotaUsage += amount;
         });
     }
+
+    // TODO move this property to GameUserStatistics
+    public void RecalculateFilesizeQuotaForUser(GameUser user)
+    {
+        int updatedQuota = this.GameAssets
+            .Where(a => a.OriginalUploaderUserId == user.UserId)
+            .Sum(a => a.SizeInBytes);
+        
+        this.GameUsers.Update(user);
+        user.FilesizeQuotaUsage = updatedQuota;
+        this.SaveChanges();
+    }
     
     public void SetPrivacySettings(GameUser user, IEditUserPrivacySettings settings) 
     {

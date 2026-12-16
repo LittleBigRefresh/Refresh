@@ -116,6 +116,12 @@ public partial class GameDatabaseContext // Assets
             asset.AsMainlinePhotoHash = hash;
         });
     
+    public void RemoveAssetByHash(string hash)
+    {
+        this.GameAssets.RemoveRange(a => a.AssetHash == hash);
+        this.SaveChanges();
+    }
+    
     public bool IsAssetDisallowed(string hash)
     {
         string hashLower = hash.ToLower();

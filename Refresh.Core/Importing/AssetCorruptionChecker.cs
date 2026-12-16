@@ -37,7 +37,6 @@ public class AssetCorruptionChecker : Importer
         
         ConcurrentBag<string> deletedNormalAssetHashes = new();
         ConcurrentBag<string> deletedPspAssetHashes = new();
-        ConcurrentBag<string> deletedPngAssetHashes = new();
 
         ConcurrentDictionary<string, string[]> dependentsCache = new();
 
@@ -56,10 +55,10 @@ public class AssetCorruptionChecker : Importer
         {
             tasks[i] = Task.Factory.StartNew(() =>
             {
-                while (pathsToProcess.TryTake(out string? path))
-                {
-                    if (path == null) continue;
+                using GameDatabaseContext database = databaseProvider.GetContext();
 
+                while (pathsToProcess.TryTake(out string? path) && path != null)
+                {
                     bool isPsp = path.StartsWith("psp/");
                     bool isPng = path.StartsWith("png/");
 
@@ -87,8 +86,16 @@ public class AssetCorruptionChecker : Importer
                         continue;
                     }
 
+                    GameUser? uploader = database.GetAssetFromHash(hash)?.OriginalUploader;
+
                     this.Info($"Filename '{path}' has supposed hash '{path}', but real hash is '{realHash}'! WE WILL DELETE IT!");
                     dataStore.RemoveFromStore(path);
+                    database.RemoveAssetByHash(hash);
+
+                    if (uploader != null)
+                    {
+                        database.RecalculateFilesizeQuotaForUser(uploader);
+                    }
 
                     if (isPsp)
                     {
@@ -97,7 +104,6 @@ public class AssetCorruptionChecker : Importer
                     }
                     else if (isPng)
                     {
-                        deletedPngAssetHashes.Add(hash);
                         this.Info($"Deletion of corrupt PNG asset '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
                     }
                     else
@@ -115,7 +121,7 @@ public class AssetCorruptionChecker : Importer
         
         // Part 2: Traverse non-PSP asset dependents and try to gather all affected entities that way.
         // Don't need to do this for assets from /png.
-        this.Info($"Part 2: Looking for affected DB entities for non-PSP assets.");
+        this.Info($"Part 32: Looking for affected DB entities for non-PSP assets.");
         
         for (int i = 0; i < taskCount; i++)
         {
@@ -123,10 +129,8 @@ public class AssetCorruptionChecker : Importer
             {
                 using GameDatabaseContext database = databaseProvider.GetContext();
 
-                while (deletedNormalAssetHashes.TryTake(out string? hash))
+                while (deletedNormalAssetHashes.TryTake(out string? hash) && hash != null)
                 {
-                    if (hash == null) continue;
-
                     // Part 2.1: Discover levels, photos etc by traversing dependents and checking for all of them
                     List<string> queuedHashes = [hash];
                     List<string> alreadyTraversedHashes = [];
@@ -201,10 +205,8 @@ public class AssetCorruptionChecker : Importer
             {
                 using GameDatabaseContext database = databaseProvider.GetContext();
 
-                while (deletedNormalAssetHashes.TryTake(out string? hash))
+                while (deletedNormalAssetHashes.TryTake(out string? hash) && hash != null)
                 {
-                    if (hash == null) continue;
-
                     // No need to look up playlists, challenge scores, and users,
                     // it's impossible to set any of their properties to PSP assets.
                     foreach (GameLevel level in database.GetLevelsByAssetHash(hash).ToArray())
@@ -441,6 +443,4 @@ public class AssetCorruptionChecker : Importer
             })
         ]);
     }
-
-    
 }
