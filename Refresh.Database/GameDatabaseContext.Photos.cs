@@ -135,6 +135,24 @@ public partial class GameDatabaseContext // Photos
         return subject;
     }
 
+    public IQueryable<GamePhoto> GetPhotosByAssetHash(string hash)
+        => this.GamePhotos.Where(p => 
+            p.SmallAssetHash == hash ||
+            p.MediumAssetHash == hash ||
+            p.LargeAssetHash == hash ||
+            p.PlanHash == hash);
+
+    public void UpdatePhotoAssets(GamePhoto photo, string smallHash, string mediumHash, string largeHash, string planHash)
+    {
+        photo.SmallAssetHash = smallHash;
+        photo.MediumAssetHash = mediumHash;
+        photo.LargeAssetHash = largeHash;
+        photo.PlanHash = planHash;
+
+        this.GamePhotos.Update(photo);
+        this.SaveChanges();
+    }
+
     public GamePhoto? GetPhotoByAnyHash(string smallHash, string mediumHash, string largeHash, string? planHash)
         => this.GamePhotosIncluded.FirstOrDefault(p => 
             p.SmallAssetHash == smallHash ||
