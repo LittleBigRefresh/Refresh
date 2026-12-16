@@ -16,7 +16,7 @@ public partial class GameDatabaseContext // Notifications
         {
             Title = title,
             Text = text,
-            UserId = user.UserId,
+            UserId = userId,
             FontAwesomeIcon = icon,
             CreatedAt = this._time.Now,
         };

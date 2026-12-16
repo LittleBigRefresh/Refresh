@@ -126,6 +126,13 @@ public partial class GameDatabaseContext // Playlists
         return playlist;
     }
 
+    public void ResetPlaylistIcon(GamePlaylist playlist)
+    {
+        this.GamePlaylists.Update(playlist);
+        playlist.IconHash = "0";
+        this.SaveChanges();
+    }
+
     public void DeletePlaylist(GamePlaylist playlist)
     {
         this.WriteEnsuringStatistics(playlist.Publisher, () =>
@@ -345,6 +352,9 @@ public partial class GameDatabaseContext // Playlists
         => new(this.GamePlaylistsIncluded
             .Where(p => p.Statistics!.FavouriteCount > 0 && !p.IsRoot)
             .OrderByDescending(p => p.Statistics!.FavouriteCount), skip, count);
+
+    public IQueryable<GamePlaylist> GetPlaylistsByAssetHash(string hash)
+        => this.GamePlaylists.Where(p => p.IconHash == hash);
     
     #region Favouriting Playlists
 

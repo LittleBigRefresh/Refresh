@@ -118,17 +118,12 @@ public partial class GameDatabaseContext // Levels
     public IQueryable<GameLevel> GetLevelsByAssetHash(string hash)
         => this.GameLevels.Where(l => l.RootResource == hash || l.IconHash == hash);
 
-    public void UpdateLevelAssets(GameLevel level, string rootResourceHash, string iconHash)
+    public void ResetLevelIcon(GameLevel level)
     {
-        level.RootResource = rootResourceHash;
-        level.IconHash = iconHash;
+        level.IconHash = "0";
 
         this.GameLevels.Update(level);
         this.SaveChanges();
-
-        // TODO if creator is null, assume the revision was automatically created.
-        // In that case we should track why it was automatically created (e.g. corrupt asset deletion)
-        this.CreateRevisionForLevel(level, null, true);
     }
 
     public GameLevel UpdateLevelPublisher(GameLevel level, GameUser newAuthor)

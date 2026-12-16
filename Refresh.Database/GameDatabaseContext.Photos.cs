@@ -135,19 +135,17 @@ public partial class GameDatabaseContext // Photos
         return subject;
     }
 
-    public IQueryable<GamePhoto> GetPhotosByAssetHash(string hash)
+    public IQueryable<GamePhoto> GetPhotosByImageHash(string hash)
         => this.GamePhotos.Where(p => 
             p.SmallAssetHash == hash ||
             p.MediumAssetHash == hash ||
-            p.LargeAssetHash == hash ||
-            p.PlanHash == hash);
+            p.LargeAssetHash == hash);
 
-    public void UpdatePhotoAssets(GamePhoto photo, string smallHash, string mediumHash, string largeHash, string planHash)
+    public void UpdatePhotoImages(GamePhoto photo, string smallHash, string mediumHash, string largeHash)
     {
         photo.SmallAssetHash = smallHash;
         photo.MediumAssetHash = mediumHash;
         photo.LargeAssetHash = largeHash;
-        photo.PlanHash = planHash;
 
         this.GamePhotos.Update(photo);
         this.SaveChanges();
