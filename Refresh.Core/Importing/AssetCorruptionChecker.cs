@@ -77,13 +77,13 @@ public class AssetCorruptionChecker : Importer
 
                     if (realHash == hash)
                     {
-                        this.Info($"Filename '{hash}' has a matching hash with '{path}', it is not corrupt. Skipping.");
+                        this.Info($"File '{path}'s real hash is '{realHash}', it is not corrupt. Skipping.");
                         continue;
                     }
 
                     GameUser? uploader = database.GetAssetFromHash(hash)?.OriginalUploader;
 
-                    this.Info($"Filename '{path}' has supposed hash '{path}', but real hash is '{realHash}'! WE WILL DELETE IT!");
+                    this.Info($"File '{path}' has supposed hash '{hash}', but real hash is '{realHash}'! WE WILL DELETE IT!");
                     dataStore.RemoveFromStore(path);
 
                     this.Info($"Deleting file '{path}'s GameAsset entry (if there is one).");
@@ -99,12 +99,12 @@ public class AssetCorruptionChecker : Importer
                     if (isPsp)
                     {
                         deletedPspAssetHashes.Add(hash);
-                        this.Info($"Deletion of corrupt PSP asset '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
+                        this.Info($"Deletion of corrupt PSP asset file '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
                     }
                     else
                     {
                         deletedNormalAssetHashes.Add(hash);
-                        this.Info($"Deletion of corrupt normal asset '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
+                        this.Info($"Deletion of corrupt normal asset file '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
                     }
                 }
 
@@ -242,8 +242,8 @@ public class AssetCorruptionChecker : Importer
         Task.WaitAll(tasks);
         tasks = new Task[taskCount]; // reset for next part
 
-        this.Info($"Found {affectedLevels.Count} levels, {affectedUsers.Count} users, {affectedPlaylists} playlists, {affectedPhotos} photos,"
-            + $" and {affectedScores} challenge scores which depend on corrupt assets.");
+        this.Info($"Found {affectedLevels.Count} levels, {affectedUsers.Count} users, {affectedPlaylists.Count} playlists, {affectedPhotos.Count} photos,"
+            + $" and {affectedScores.Count} challenge scores which depend on corrupt assets.");
 
         this.Info($"Part 4: Handling DB entities which depend on our deleted assets.");
 
