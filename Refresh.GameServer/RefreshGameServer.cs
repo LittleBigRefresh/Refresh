@@ -239,6 +239,12 @@ public class RefreshGameServer : RefreshServer
         context.Dispose();
     }
 
+    public void DeleteCorruptAssets()
+    {
+        AssetCorruptionChecker checker = new(this.Logger);
+        checker.DeleteCorruptAssetsFromStore(this._databaseProvider, this._dataStore);
+    }
+
     public void FlagModdedLevels()
     {
         using GameDatabaseContext context = this.GetContext();

@@ -115,6 +115,17 @@ public partial class GameDatabaseContext // Levels
         return level;
     }
 
+    public IQueryable<GameLevel> GetLevelsByAssetHash(string hash)
+        => this.GameLevels.Where(l => l.RootResource == hash || l.IconHash == hash);
+
+    public void ResetLevelIcon(GameLevel level)
+    {
+        level.IconHash = "0";
+
+        this.GameLevels.Update(level);
+        this.SaveChanges();
+    }
+
     public GameLevel UpdateLevelPublisher(GameLevel level, GameUser newAuthor)
     {
         if (level.PublisherUserId == newAuthor.UserId)
