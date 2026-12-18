@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Text;
 using Bunkum.Core.Responses;
 using Newtonsoft.Json;
@@ -539,5 +540,112 @@ public class MatchingTests : GameServerTest
             ],
         }, this.GetDataContext(context.Database, token2, match), config);
         Assert.That(response.StatusCode, Is.EqualTo(NotFound));
+    }
+
+    [Test]
+    public void PlayerReportingSmallerRoomIsSplitFromOthers()
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser host = context.CreateUser();
+        GameUser guest = context.CreateUser();
+        DataContext hostContext = this.GetDataContext(context.Database, context.CreateToken(host), match);
+        DataContext guestContext = this.GetDataContext(context.Database, context.CreateToken(guest), match);
+
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), hostContext, config);
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [host.Username, guest.Username] }, hostContext, config);
+        Assert.That(match.RoomAccessor.GetRoomByUser(host), Is.SameAs(match.RoomAccessor.GetRoomByUser(guest)));
+
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [guest.Username] }, guestContext, config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.RoomAccessor.GetRoomByUser(host)!.PlayerIds.Select(p => p.Username), Is.EqualTo(new[] { host.Username }));
+            Assert.That(match.RoomAccessor.GetRoomByUser(guest)!.PlayerIds.Select(p => p.Username), Is.EqualTo(new[] { guest.Username }));
+        });
+    }
+
+    [TestCase(TokenGame.LittleBigPlanetVita, TokenPlatform.Vita, OK)]
+    [TestCase(TokenGame.LittleBigPlanet2, TokenPlatform.PS3, Unauthorized)]
+    public void GuestUpdateDoesntChangeRoom(TokenGame game, TokenPlatform platform, HttpStatusCode expectedStatus)
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser host = context.CreateUser();
+        GameUser guest = context.CreateUser();
+        DataContext hostContext = this.GetDataContext(context.Database, context.CreateToken(host, TokenType.Game, game, platform), match);
+        DataContext guestContext = this.GetDataContext(context.Database, context.CreateToken(guest, TokenType.Game, game, platform), match);
+
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData { _Slot = [(int)RoomSlotType.Online, 17], RoomState = RoomState.Loading }, hostContext, config);
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [host.Username, guest.Username] }, hostContext, config);
+
+        Response response = match.ExecuteMethod("UpdateMyPlayerData", new SerializedRoomData
+        {
+            _Slot = [(int)RoomSlotType.Pod, 0],
+            RoomState = RoomState.Idle,
+        }, guestContext, config);
+
+        GameRoom room = match.RoomAccessor.GetRoomByUser(guest)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(expectedStatus));
+            Assert.That(room.HostId.Id, Is.EqualTo(host.UserId));
+            Assert.That(room.LevelType, Is.EqualTo(RoomSlotType.Online));
+            Assert.That(room.LevelId, Is.EqualTo(17));
+            Assert.That(room.RoomState, Is.EqualTo(RoomState.Loading));
+        });
+    }
+
+    [Test]
+    public void OfflinePlayerDoesntLeaveGhostRoomBehind()
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser user = context.CreateUser();
+        DataContext userContext = this.GetDataContext(context.Database, context.CreateToken(user), match);
+
+        // Same sequence a Vita sends when going offline and then back online
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), userContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = ["Offline_Player"] }, userContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = ["Offline_Player"] }, userContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [user.Username] }, userContext, config);
+
+        List<GameRoom> rooms = match.RoomAccessor.GetAllRooms().ToList();
+        Assert.That(rooms, Has.Count.EqualTo(1));
+        Assert.That(rooms[0].PlayerIds.Select(p => p.Username), Is.EqualTo(new[] { user.Username }));
+    }
+
+    [Test]
+    public void OfflinePlayerDoesntKeepRoomAliveWhenUserIsMoved()
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser host = context.CreateUser();
+        GameUser guest = context.CreateUser();
+        DataContext hostContext = this.GetDataContext(context.Database, context.CreateToken(host), match);
+        DataContext guestContext = this.GetDataContext(context.Database, context.CreateToken(guest), match);
+
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), hostContext, config);
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = ["Offline_Player"] }, guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [host.Username, guest.Username] }, hostContext, config);
+
+        List<GameRoom> rooms = match.RoomAccessor.GetAllRooms().ToList();
+        Assert.That(rooms, Has.Count.EqualTo(1));
+        Assert.That(rooms[0].PlayerIds, Has.Count.EqualTo(2));
     }
 }

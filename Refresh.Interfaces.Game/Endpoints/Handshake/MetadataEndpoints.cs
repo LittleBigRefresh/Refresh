@@ -6,12 +6,14 @@ using Bunkum.Core.Responses;
 using Bunkum.Core.Responses.Serialization;
 using Bunkum.Listener.Protocol;
 using Bunkum.Protocols.Http;
+using Refresh.Common.Helpers;
 using Refresh.Common.Time;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
 using Refresh.Core.RateLimits.EndpointRateLimiting;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
+using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Users;
 using Refresh.Interfaces.Game.Types.Challenges.Lbp3;
@@ -32,14 +34,14 @@ public class MetadataEndpoints : EndpointGroup
             ProfileVisibility = user.ProfileVisibility,
         };
     }
-    
+
     [GameEndpoint("privacySettings", ContentType.Xml, HttpMethods.Post)]
     [MinimumRole(GameUserRole.Restricted)]
     [EndpointRateLimit(EndpointBucketId.GameSyncUserPrivacySettings)]
     public SerializedPrivacySettings SetPrivacySettings(RequestContext context, SerializedPrivacySettings body, GameDatabaseContext database, GameUser user)
     {
         database.SetPrivacySettings(user, body);
-        
+
         return body;
     }
 
@@ -54,29 +56,37 @@ public class MetadataEndpoints : EndpointGroup
             .Take(128) // should be way more than enough - we'll see if this becomes a problem
             .Select(username => database.GetUserByUsername(username))
             .Where(u => u != null)!;
-        
+
         foreach (GameUser userToFavourite in friends)
         {
             database.FavouriteUser(userToFavourite, user);
         }
-        
+
         return OK;
     }
 
     private static readonly Lazy<string?> NetworkSettingsFile
-        = new(() => 
+        = new(() =>
         {
             string path = Path.Combine(Environment.CurrentDirectory, "network_settings.nws");
 
             return File.Exists(path) ? File.ReadAllText(path) : null;
         });
-    
+
     [GameEndpoint("network_settings.nws")]
     [MinimumRole(GameUserRole.Restricted)]
     [EndpointRateLimit(EndpointBucketId.GameGetGameConfig)]
-    public string NetworkSettings(RequestContext context, GameServerConfig config)
+    public string NetworkSettings(RequestContext context, GameServerConfig config, Token token)
     {
         string? networkSettings = NetworkSettingsFile.Value;
+
+        // LittleBigPlanet Vita resolves CDNHostName/TelemetryServer as a raw DNS
+        // hostname, not a URL, so a full "https://host/lbp" value never resolves (and also causes memory leaks).
+        // Send Vita clients the bare host; every other game
+        // keeps the full configured URL.
+        string configStorageUrl = token.TokenGame == TokenGame.LittleBigPlanetVita
+            ? UrlHelper.GetBareHost(config.GameConfigStorageUrl)
+            : config.GameConfigStorageUrl;
 
         // EnableHackChecks being false fixes the "There was a problem with the level you were playing on that forced a return to your Pod." error that LBP3 tends to show in the pod.
         // AlexDB
@@ -94,8 +104,8 @@ public class MetadataEndpoints : EndpointGroup
                             AllowModeratedLevels false
                             AllowModeratedPoppetItems false
                             ShowLevelBoos true
-                            CDNHostName {config.GameConfigStorageUrl}
-                            TelemetryServer {config.GameConfigStorageUrl}
+                            CDNHostName {configStorageUrl}
+                            TelemetryServer {configStorageUrl}
                             OverheatingThresholdDisallowMidgameJoin 2.0
                             EnableCommunityDecorations true
                             EnablePlayedFilter true
@@ -105,12 +115,12 @@ public class MetadataEndpoints : EndpointGroup
                             AlexDB true
                             SECONDS_BETWEEN_PINS_AWARDED_UPLOADS 300.0
                             """;
-        
+
         return networkSettings;
     }
-    
+
     private static readonly Lazy<string?> TelemetryConfigFile
-        = new(() => 
+        = new(() =>
         {
             string path = Path.Combine(Environment.CurrentDirectory, "telemetry.xml");
 
@@ -122,12 +132,12 @@ public class MetadataEndpoints : EndpointGroup
     [MinimumRole(GameUserRole.Restricted)]
     [NullStatusCode(Gone)]
     [EndpointRateLimit(EndpointBucketId.GameGetGameConfig)]
-    public string? TelemetryConfig(RequestContext context) 
+    public string? TelemetryConfig(RequestContext context)
     {
         bool created = TelemetryConfigFile.IsValueCreated;
-        
+
         string? telemetryConfig = TelemetryConfigFile.Value;
-        
+
         // Only log this warning once
         if (!created && telemetryConfig == null)
             context.Logger.LogWarning(BunkumCategory.Request, "telemetry.xml file is missing! " +
@@ -135,9 +145,9 @@ public class MetadataEndpoints : EndpointGroup
 
         return telemetryConfig;
     }
-    
+
     private static readonly Lazy<string?> PromotionsFile
-        = new(() => 
+        = new(() =>
         {
             string path = Path.Combine(Environment.CurrentDirectory, "promotions.xml");
 
@@ -148,35 +158,35 @@ public class MetadataEndpoints : EndpointGroup
     [NullStatusCode(OK)]
     [MinimumRole(GameUserRole.Restricted)]
     [EndpointRateLimit(EndpointBucketId.GameGetGameConfig)]
-    public string? Promotions(RequestContext context) 
+    public string? Promotions(RequestContext context)
     {
         bool created = PromotionsFile.IsValueCreated;
-        
+
         string? promotions = PromotionsFile.Value;
-        
+
         // Only log this warning once
-        if(!created && promotions == null)
+        if (!created && promotions == null)
             context.Logger.LogWarning(BunkumCategory.Request, "promotions.xml file is missing! " +
                                                              "LBP will work without it, but it may be relevant to you if you are an advanced user.");
-        
+
         return promotions;
     }
-    
+
     // TODO apparently this can be used to send a farc and map containing custom pin, dlc pack, and translation data to lbp2/3
     [GameEndpoint("farc_hashes")]
     [MinimumRole(GameUserRole.Restricted)]
     [EndpointRateLimit(EndpointBucketId.GameGetGameConfig)]
     public Response FarcHashes(RequestContext context) => Gone;
-    
+
     //TODO: In the future this should allow you to have separate files per language since the game sends the language through the `language` query parameter.
     private static readonly Lazy<string?> DeveloperVideosFile
         = new(() =>
         {
             string path = Path.Combine(Environment.CurrentDirectory, "developer_videos.xml");
-            
+
             return File.Exists(path) ? File.ReadAllText(path) : null;
         });
-    
+
     [GameEndpoint("developer_videos")]
     [MinimumRole(GameUserRole.Restricted)]
     [NullStatusCode(OK)]
@@ -184,17 +194,17 @@ public class MetadataEndpoints : EndpointGroup
     public string? DeveloperVideos(RequestContext context)
     {
         bool created = DeveloperVideosFile.IsValueCreated;
-        
+
         string? developerVideos = DeveloperVideosFile.Value;
-        
+
         // Only log this warning once
-        if(!created && developerVideos == null)
+        if (!created && developerVideos == null)
             context.Logger.LogWarning(BunkumCategory.Request, "developer_videos.xml file is missing! " +
                                                               "LBP will work without it, but it may be relevant to you if you are an advanced user.");
-        
-        return developerVideos; 
+
+        return developerVideos;
     }
-    
+
     [GameEndpoint("gameState", ContentType.Plaintext, HttpMethods.Post)]
     [MinimumRole(GameUserRole.Restricted)]
     // It's unknown what an "invalid" result/state would be.
@@ -210,13 +220,13 @@ public class MetadataEndpoints : EndpointGroup
     public string GameState(RequestContext context) => "VALID";
 
     private static readonly Lazy<string?> ChallengeConfigFile
-        = new(() => 
+        = new(() =>
         {
             string path = Path.Combine(Environment.CurrentDirectory, "ChallengeConfig.xml");
 
             return File.Exists(path) ? File.ReadAllText(path) : null;
         });
-    
+
     [GameEndpoint("ChallengeConfig.xml", ContentType.Xml)]
     [MinimumRole(GameUserRole.Restricted)]
     [EndpointRateLimit(EndpointBucketId.GameGetGameConfig)]
@@ -224,7 +234,7 @@ public class MetadataEndpoints : EndpointGroup
     {
         bool created = ChallengeConfigFile.IsValueCreated;
         string? challengeConfig = ChallengeConfigFile.Value;
-        
+
         // If file was read, return its contents. Else serialize and return a hard-coded default list of challenges.
         if (challengeConfig != null)
         {
@@ -233,10 +243,10 @@ public class MetadataEndpoints : EndpointGroup
         else
         {
             // Only log this warning once
-            if (!created) context.Logger.LogWarning(BunkumCategory.Request, 
-                "ChallengeConfig.xml file is missing! We've defaulted to one which is loosely based off of the official server's config, "+
+            if (!created) context.Logger.LogWarning(BunkumCategory.Request,
+                "ChallengeConfig.xml file is missing! We've defaulted to one which is loosely based off of the official server's config, " +
                 "but it might be relevant to you if you are an advanced user.");
-            
+
             using MemoryStream ms = new();
             using BunkumXmlTextWriter bunkumXmlTextWriter = new(ms);
 
@@ -245,10 +255,10 @@ public class MetadataEndpoints : EndpointGroup
 
             XmlSerializer serializer = new(typeof(SerializedLbp3ChallengeList));
             serializer.Serialize(bunkumXmlTextWriter, SerializedLbp3ChallengeList.Default, namespaces);
-            
+
             ms.Seek(0, SeekOrigin.Begin);
             using StreamReader reader = new(ms);
-            
+
             return reader.ReadToEnd();
         }
     }
