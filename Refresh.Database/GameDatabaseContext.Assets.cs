@@ -55,6 +55,9 @@ public partial class GameDatabaseContext // Assets
             .AsEnumerable()
             .Select(a => a.Dependent);
 
+    public int GetAssetsDependingOnAssetCount(string hash)
+        => this.AssetDependencyRelations.Count(r => r.Dependency == hash);
+
     public void AddOrOverwriteAssetDependencyRelations(string dependent, IEnumerable<string> dependencies)
     {
         this.Write(() =>

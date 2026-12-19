@@ -403,4 +403,7 @@ public partial class GameDatabaseContext // Playlists
     }
 
     #endregion
+
+    public int GetPlaylistsDependingOnAssetCount(string hash)
+        => this.GamePlaylists.Count(r => r.IconHash == hash);
 }

@@ -83,4 +83,7 @@ public partial class GameDatabaseContext // Reports
             .OrderBy(r => r.ReportDate), skip, count);
     }
 
+    public int GetGriefReportsDependingOnAssetCount(string hash)
+        => this.GameGriefReports.Count(r => r.InitialStateHash == hash
+            || r.GriefStateHash == hash || r.PhotoAssetHash == hash);
 }

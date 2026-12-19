@@ -53,4 +53,7 @@ public partial class GameDatabaseContext // LevelRevisions
         this.GameLevelRevisions.UpdateRange(revisions);
         this.SaveChanges();
     }
+
+    public int GetLevelRevisionsDependingOnAssetCount(string hash)
+        => this.GameLevelRevisions.Count(l => l.RootResource == hash || l.IconHash == hash);
 }

@@ -658,4 +658,7 @@ public partial class GameDatabaseContext // Levels
         if (save)
             this.SaveChanges();
     }
+
+    public int GetLevelsDependingOnAssetCount(string hash)
+        => this.GameLevels.Count(l => l.RootResource == hash || l.IconHash == hash);
 }
