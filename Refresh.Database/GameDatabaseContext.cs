@@ -99,7 +99,7 @@ public partial class GameDatabaseContext : DbContext, IDatabaseContext
         this._dbConfig = dbConfig;
     }
 
-    [Obsolete("For use by the `dotnet ef` tool only.", true)]
+    [Obsolete("For use by the `dotnet dotnet-ef` tool only.", true)]
     public GameDatabaseContext() : this(new Logger(), new SystemDateTimeProvider(), new EmptyDatabaseConfig())
     {}
 
