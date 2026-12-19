@@ -60,7 +60,7 @@ public class UnusedAssetRemoverJob : RepeatingJob
             }
 
             GameAsset? asset = context.Database.GetAssetFromHash(hash);
-            if (asset == null) // Import manually if missing
+            if (asset == null) // Import manually if missing (TODO move this to a separate job)
             {
                 asset = importer.ReadAndVerifyAsset(hash, context.DataStore.GetDataFromStore(path),
                     isPSP ? TokenPlatform.PSP : TokenPlatform.PS3, context.Database); // just default to PS3
@@ -72,17 +72,18 @@ public class UnusedAssetRemoverJob : RepeatingJob
                     continue;
                 }
 
+                context.Logger.LogDebug(RefreshContext.Worker, $"Manually imported asset '{path}' ({asset.AssetType}).");
                 context.Database.AddAssetToDatabase(asset);
             }
 
             // Don't do anything with this asset if it was just uploaded; the client likely didn't get to uploading the dependent entity yet.
-            if (asset.UploadDate >= now - TimeSpan.FromMinutes(10))
+            else if (asset.UploadDate >= now - TimeSpan.FromMinutes(10))
             {
-                context.Logger.LogDebug(RefreshContext.Worker, $"Asset '{path}' was just uploaded {asset.UploadDate}, not checking usage. Skipping.");
+                context.Logger.LogDebug(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) was just uploaded at {asset.UploadDate}, not checking usage. Skipping.");
                 continue;
             }
 
-            context.Logger.LogDebug(RefreshContext.Worker, $"Checking asset '{path}' for deletion (hash {hash}, is PSP asset {isPSP}, asset type {asset!.AssetType}, uploader {asset!.OriginalUploader}).");
+            context.Logger.LogDebug(RefreshContext.Worker, $"Checking asset '{path}' ({asset.AssetType}) for deletion (is PSP asset {isPSP}, uploader {asset!.OriginalUploader}).");
 
             // TODO These are a lot of DB calls per asset hash; we should either somehow get them with one SQL query (using unions maybe?),
             // or cache them in a GameAssetStatistics table similarly to levels and users, but then we'll have to make sure to
@@ -108,7 +109,7 @@ public class UnusedAssetRemoverJob : RepeatingJob
                 + griefReportReferenceCount
                 + userReferenceCount;
             
-            context.Logger.LogDebug(RefreshContext.Worker, $"Asset '{path}' is referenced by {totalReferenceCount} dependents ({assetReferenceCount} assets, "
+            context.Logger.LogDebug(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) is referenced by {totalReferenceCount} dependents ({assetReferenceCount} assets, "
                 + $"{levelReferenceCount} levels, {levelRevisionReferenceCount} level revisions, {photoReferenceCount} photos, {playlistReferenceCount} playlists, "
                 + $"{griefReportReferenceCount} grief reports, {userReferenceCount} users, {challengeScoreReferenceCount} challenge scores).");
             
@@ -116,7 +117,7 @@ public class UnusedAssetRemoverJob : RepeatingJob
             {
                 if (asset.ShouldBeDeletedAt != null && asset.ShouldBeDeletedAt <= now)
                 {
-                    context.Logger.LogWarning(RefreshContext.Worker, $"Asset '{path}'s deletion was scheduled for now, and it's still unused, so it will now be deleted.");
+                    context.Logger.LogWarning(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType})s deletion was scheduled for now, and it's still unused, so it will now be deleted.");
                     context.DataStore.RemoveFromStore(path);
                     context.Database.RemoveAssetFromDatabase(hash);
                     deletedCount++;
@@ -126,14 +127,14 @@ public class UnusedAssetRemoverJob : RepeatingJob
                     // TODO allow operator to configure time span
                     // TODO separate time span for plans, since those will be unreferenced if they're only used for the PSN item gifting feature
                     DateTimeOffset deleteAt = now + TimeSpan.FromDays(7);
-                    context.Logger.LogInfo(RefreshContext.Worker, $"Asset '{path}' is no longer used, marking for deletion at {deleteAt}.");
+                    context.Logger.LogInfo(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) is no longer used, marking for deletion at {deleteAt}.");
                     context.Database.ScheduleAssetForDeletion(asset, deleteAt);
                     scheduledCount++;
                 }
             }
             else if (asset.ShouldBeDeletedAt != null)
             {
-                context.Logger.LogInfo(RefreshContext.Worker, $"Asset '{path}'s has {totalReferenceCount} usages again, unscheduling it from deletion.");
+                context.Logger.LogInfo(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) has {totalReferenceCount} usages again, unscheduling it from deletion.");
                 context.Database.ScheduleAssetForDeletion(asset, null);
                 unscheduledCount++;
             }
