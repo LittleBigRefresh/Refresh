@@ -100,6 +100,21 @@ public partial class GameDatabaseContext // Assets
         this.SaveChanges();
     }
 
+    public void RemoveAssetFromDatabase(string hash)
+    {
+        this.GameAssets.RemoveRange(a => a.AssetHash == hash);
+        this.AssetDependencyRelations.RemoveRange(a => a.Dependent == hash);
+        // TODO recalculate filesize quota usage of uploader
+        this.SaveChanges();
+    }
+
+    public void ScheduleAssetForDeletion(GameAsset asset, DateTimeOffset? deleteAt)
+    {
+        this.GameAssets.Update(asset);
+        asset.ShouldBeDeletedAt = deleteAt;
+        this.SaveChanges();
+    }
+
     public void SetMainlineIconHash(GameAsset asset, string hash) =>
         this.Write(() =>
         {
