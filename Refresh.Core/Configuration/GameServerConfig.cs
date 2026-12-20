@@ -8,7 +8,7 @@ namespace Refresh.Core.Configuration;
 [SuppressMessage("ReSharper", "RedundantDefaultMemberInitializer")]
 public class GameServerConfig : Config
 {
-    public override int CurrentConfigVersion => 31;
+    public override int CurrentConfigVersion => 32;
     public override int Version { get; set; } = 0;
 
     protected override void Migrate(int oldVer, dynamic oldConfig)
@@ -192,4 +192,6 @@ public class GameServerConfig : Config
 
     public bool PermitShowingOnlineUsers { get; set; } = true;
     public bool EnableDiveIn { get; set; } = true;
+
+    public bool AutoDeleteUnusedAssets { get; set; } = false;
 }

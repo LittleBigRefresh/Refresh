@@ -19,7 +19,6 @@ public static class RefreshWorkerManager
         manager.AddJob<CoolLevelsJob>();
         manager.AddJob<RequestStatisticSubmitJob>();
         manager.AddJob<ObjectStatisticsJob>();
-        manager.AddJob<UnusedAssetRemoverJob>();
         
         manager.AddJob<BackfillRevisionMigration>();
         manager.AddJob<EnsureDeletedUsersDeletedMigration>();

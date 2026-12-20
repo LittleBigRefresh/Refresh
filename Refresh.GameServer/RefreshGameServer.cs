@@ -192,6 +192,11 @@ public class RefreshGameServer : RefreshServer
         {
             this.WorkerManager.AddJob(new DiscordIntegrationJob(this._configStore.Integration, this._configStore.GameServer));
         }
+        
+        if (this._configStore.GameServer.AutoDeleteUnusedAssets)
+        {
+            this.WorkerManager.AddJob<UnusedAssetRemoverJob>();
+        }
     }
 
     /// <inheritdoc/>
