@@ -11,5 +11,5 @@ public class EmptyDatabaseConfig : IDatabaseConfig
         Port = 5432,
     }.ToString();
 
-    public bool PreferConnectionStringEnvironmentVariable => false;
+    public bool PreferConnectionStringEnvironmentVariable => true;
 }
