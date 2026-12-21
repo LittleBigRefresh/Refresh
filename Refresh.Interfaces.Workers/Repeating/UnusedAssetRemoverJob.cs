@@ -55,7 +55,7 @@ public class UnusedAssetRemoverJob : RepeatingJob
         int scheduledCount = 0;
         int unscheduledCount = 0;
 
-        context.Logger.LogInfo(RefreshContext.Worker, $"Checking {takenCount}/{totalCount} assets for deletion (pagination offset {state.Processed}).");
+        context.Logger.LogDebug(RefreshContext.Worker, $"Checking {takenCount}/{totalCount} assets for deletion (pagination offset {state.Processed}).");
         foreach (string path in paths.ToList())
         {
             string hash = path;

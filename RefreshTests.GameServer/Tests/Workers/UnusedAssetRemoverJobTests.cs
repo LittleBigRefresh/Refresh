@@ -1,4 +1,5 @@
 using Bunkum.Core.Storage;
+using Refresh.Core.Configuration;
 using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Users;
 using Refresh.Database.Models.Workers;
@@ -9,9 +10,14 @@ namespace RefreshTests.GameServer.Tests.Workers;
 
 public class UnusedAssetRemoverJobTests : GameServerTest
 {
-    private void RunMigrationJob(TestContext context)
+    private const string IconHash = "9488801db61c5313db3bb15db7d66fd26df7e789"; // hash of "TEX "
+    private const string IconHashB = "ce58c583988c5a9f60c00f8145b97a04f4734bb8"; // hash of "TEX B"
+    private const string IconHashC = "b84db283f8bfb5647ebb3c3f7a91db40901fe5a0"; // hash of "TEX C"
+    private const string PlanHash = "7ea4df0f7f357b33acfcda687ba8fa49a558d345"; // hash of "PLNb"
+
+    private void RunJob(TestContext context)
     {
-        UnusedAssetRemoverJob job = new();
+        UnusedAssetRemoverJob job = new(context.Server.Value.GameServerConfig.UnusedAssetBehaviour);
         job.ExecuteJob(context.GetWorkContext());
         context.Database.Refresh();
     }
@@ -20,28 +26,45 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     public void RemovesNormalAssetIfUnused()
     {
         using TestContext context = this.GetServer();
-        GameUser user = context.CreateUser();
-
-        /*
-        // Upload both the plan and the non-missing tex
         IDataStore dataStore = context.GetDataStore();
+        UnusedAssetBehaviour config = context.Server.Value.GameServerConfig.UnusedAssetBehaviour;
+        config.TimeUntilDeletionDays = 1;
+        config.ScheduleForDeletionIfUnused = true;
+
+        // Upload an asset and don't use it
         dataStore.WriteToStore(IconHash, "TEX "u8);
-        dataStore.WriteToStore(PlanHash, "PLNb"u8);
+        Assert.That(dataStore.ExistsInStore(IconHash), Is.True);
+        Assert.That(dataStore.GetKeysFromStore().Length, Is.EqualTo(1));
 
-        // Manually set to the potentially invalid hashes
-        context.Database.UpdateUserFaceIcons(user, yayHash, mehHash, booHash);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHash,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 4,
+        });
+
+        // Run the job
         context.Database.Refresh();
+        this.RunJob(context);
 
-        // Migrate
-        this.RunMigrationJob(context);
+        // Ensure the asset still exists, but was marked for deletion
+        GameAsset? updatedAsset = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedAsset, Is.Not.Null);
+        Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Not.Null);
+        Assert.That(updatedAsset!.ShouldBeDeletedAt!, Is.EqualTo(context.Time.Now + TimeSpan.FromDays(1)));
 
-        // Assert that the invalid icons were reset
-        GameUser? updatedUser = context.Database.GetUserByObjectId(user.UserId);
-        Assert.That(updatedUser, Is.Not.Null);
-        Assert.That(updatedUser!.YayFaceHash, Is.EqualTo(isYayValid ? yayHash : "0"));
-        Assert.That(updatedUser!.MehFaceHash, Is.EqualTo(isMehValid ? mehHash : "0"));
-        Assert.That(updatedUser!.BooFaceHash, Is.EqualTo(isBooValid ? booHash : "0"));
-        */
+        // Fast forward and run the job again
+        context.Time.TimestampMilliseconds += 1000 * 60 * 60 * 24;
+
+        context.Database.Refresh();
+        this.RunJob(context);
+
+        // Ensure the asset file and DB entity were both removed
+        Assert.That(dataStore.ExistsInStore(IconHash), Is.False);
+        Assert.That(dataStore.GetKeysFromStore().Length, Is.Zero);
+
+        updatedAsset = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedAsset, Is.Null);
     }
 
     [Test]
@@ -118,6 +141,12 @@ public class UnusedAssetRemoverJobTests : GameServerTest
 
     [Test]
     public void IgnoresAssetIfUsedByChallengeScore()
+    {
+        
+    }
+
+    [Test]
+    public void IgnoresUnusedAssetsIfConfigNotEnabled()
     {
         
     }
