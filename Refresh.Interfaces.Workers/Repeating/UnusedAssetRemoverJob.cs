@@ -14,18 +14,23 @@ using Refresh.Workers.State;
 
 namespace Refresh.Interfaces.Workers.Repeating;
 
-public class UnusedAssetRemoverJob : RepeatingJob
+public class UnusedAssetRemoverJob : RepeatingJob, IJobStoresState
 {
-    // TODO maybe make these configurable too?
-    protected override int Interval => 60_000 * 10; // 10 minutes
-    private int PageSize = 100; // 3711
+    public string JobId => nameof(UnusedAssetRemoverJob);
+    public object JobState { get; set; } = null!;
+    public SimplePaginationState PaginationState => (SimplePaginationState)this.JobState;
+    public Type JobStateType => typeof(SimplePaginationState);
+    public WorkerClass JobClass => WorkerClass.Refresh;
+
     private UnusedAssetBehaviour Config;
+
+    protected override int Interval => this.Config.TimeBetweenCyclesMinutes * 60 * 1000; // minutes -> milliseconds
+    private int PageSize => this.Config.NumberOfCheckedAssetsPerCycle;
 
     public UnusedAssetRemoverJob(UnusedAssetBehaviour config) {
         this.Config = config;
     }
 
-    [SuppressMessage("ReSharper.DPA", "DPA0005: Database issues")]
     public override void ExecuteJob(WorkContext context)
     {
         // PART 1 - Schedule assets for deletion
@@ -34,18 +39,16 @@ public class UnusedAssetRemoverJob : RepeatingJob
             .Where(h => (h.StartsWith("psp/") && h.Length == 44 && CommonPatterns.Sha1Regex().IsMatch(h[4..]))
                     || (!h.Contains("/") && h.Length == 40 && CommonPatterns.Sha1Regex().IsMatch(h)));
         
-        SimplePaginationState? state = (SimplePaginationState?)context.Database.GetJobState(nameof(UnusedAssetRemoverJob), typeof(SimplePaginationState), WorkerClass.Refresh);
         int totalCount = paths.Count();
 
-        // Instead of taking care of all of them at once, we should paginate them using our job state.
-        // Reset state if we've reached the end.
-        if (state == null || state.Processed >= totalCount)
+        // Reset processed count if the previous cycle has reached the end.
+        if (this.PaginationState.Processed >= totalCount)
         {
-            state = new();
+            this.PaginationState.Processed = 0;
         }
 
         // Now filter our hashes so we only have our page
-        paths = paths.Skip(state.Processed).Take(this.PageSize);
+        paths = paths.Skip(this.PaginationState.Processed).Take(this.PageSize);
         int takenCount = paths.Count();
 
         DateTimeOffset now = context.TimeProvider.Now;
@@ -55,7 +58,7 @@ public class UnusedAssetRemoverJob : RepeatingJob
         int scheduledCount = 0;
         int unscheduledCount = 0;
 
-        context.Logger.LogDebug(RefreshContext.Worker, $"Checking {takenCount}/{totalCount} assets for deletion (pagination offset {state.Processed}).");
+        context.Logger.LogDebug(RefreshContext.Worker, $"Checking {takenCount}/{totalCount} assets for deletion (pagination offset {this.PaginationState.Processed}).");
         foreach (string path in paths.ToList())
         {
             string hash = path;
@@ -148,8 +151,5 @@ public class UnusedAssetRemoverJob : RepeatingJob
         }
         
         context.Logger.LogInfo(RefreshContext.Worker, $"Checked {takenCount} assets for deletion (scheduled {scheduledCount} for deletion, unscheduled {unscheduledCount}, deleted {deletedCount}).");
-    
-        state.Processed += this.PageSize;
-        context.Database.UpdateOrCreateJobState(nameof(UnusedAssetRemoverJob), state, WorkerClass.Refresh);
     }
 }
