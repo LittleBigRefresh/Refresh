@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Refresh.Common;
 using Refresh.Common.Verification;
+using Refresh.Core.Configuration;
 using Refresh.Core.Importing;
 using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
@@ -15,8 +16,14 @@ namespace Refresh.Interfaces.Workers.Repeating;
 
 public class UnusedAssetRemoverJob : RepeatingJob
 {
+    // TODO maybe make these configurable too?
     protected override int Interval => 60_000 * 10; // 10 minutes
     private int PageSize = 100; // 3711
+    private UnusedAssetBehaviour Config;
+
+    public UnusedAssetRemoverJob(UnusedAssetBehaviour config) {
+        this.Config = config;
+    }
 
     [SuppressMessage("ReSharper.DPA", "DPA0005: Database issues")]
     public override void ExecuteJob(WorkContext context)
@@ -126,7 +133,7 @@ public class UnusedAssetRemoverJob : RepeatingJob
                 {
                     // TODO allow operator to configure time span
                     // TODO separate time span for plans, since those will be unreferenced if they're only used for the PSN item gifting feature
-                    DateTimeOffset deleteAt = now + TimeSpan.FromDays(7);
+                    DateTimeOffset deleteAt = now + TimeSpan.FromDays(this.Config.TimeUntilDeletionDays);
                     context.Logger.LogInfo(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) is no longer used, marking for deletion at {deleteAt}.");
                     context.Database.ScheduleAssetForDeletion(asset, deleteAt);
                     scheduledCount++;

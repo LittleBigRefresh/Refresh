@@ -193,5 +193,5 @@ public class GameServerConfig : Config
     public bool PermitShowingOnlineUsers { get; set; } = true;
     public bool EnableDiveIn { get; set; } = true;
 
-    public bool AutoDeleteUnusedAssets { get; set; } = false;
+    public UnusedAssetBehaviour UnusedAssetBehaviour { get; set; } = new();
 }
