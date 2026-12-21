@@ -23,7 +23,9 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     }
 
     [Test]
-    public void RemovesNormalAssetIfUnused()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RemovesAssetIfUnused(bool isPSP)
     {
         using TestContext context = this.GetServer();
         IDataStore dataStore = context.GetDataStore();
@@ -31,9 +33,11 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         config.TimeUntilDeletionDays = 1;
         config.ScheduleForDeletionIfUnused = true;
 
+        string path = isPSP ? "psp/" + IconHash : IconHash;
+
         // Upload an asset and don't use it
-        dataStore.WriteToStore(IconHash, "TEX "u8);
-        Assert.That(dataStore.ExistsInStore(IconHash), Is.True);
+        dataStore.WriteToStore(path, "TEX "u8);
+        Assert.That(dataStore.ExistsInStore(path), Is.True);
         Assert.That(dataStore.GetKeysFromStore().Length, Is.EqualTo(1));
 
         context.Database.AddAssetToDatabase(new GameAsset
@@ -41,6 +45,7 @@ public class UnusedAssetRemoverJobTests : GameServerTest
             AssetHash = IconHash,
             AssetType = GameAssetType.Texture,
             SizeInBytes = 4,
+            IsPSP = isPSP,
         });
 
         // Run the job
@@ -60,7 +65,7 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         this.RunJob(context);
 
         // Ensure the asset file and DB entity were both removed
-        Assert.That(dataStore.ExistsInStore(IconHash), Is.False);
+        Assert.That(dataStore.ExistsInStore(path), Is.False);
         Assert.That(dataStore.GetKeysFromStore().Length, Is.Zero);
 
         updatedAsset = context.Database.GetAssetFromHash(IconHash);
@@ -68,21 +73,40 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     }
 
     [Test]
-    public void RemovesPspAssetIfUnused()
+    [TestCase("lol")]
+    [TestCase("psp/lol")]
+    [TestCase($"idk/{IconHash}")]
+    [TestCase($"psp/idk/{IconHash}")]
+    public void IgnoresAssetIfNotHashedOrInUnknownDirectory(string path)
     {
-        
-    }
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        UnusedAssetBehaviour config = context.Server.Value.GameServerConfig.UnusedAssetBehaviour;
+        config.TimeUntilDeletionDays = 1;
+        config.ScheduleForDeletionIfUnused = true;
 
-    [Test]
-    public void IgnoresAssetIfNotHashed()
-    {
-        
-    }
+        // Upload an asset and don't use it
+        dataStore.WriteToStore(path, "TEX "u8);
+        Assert.That(dataStore.ExistsInStore(path), Is.True);
+        Assert.That(dataStore.GetKeysFromStore().Length, Is.EqualTo(1));
 
-    [Test]
-    public void IgnoresAssetIfInUnknownDirectory()
-    {
-        
+        // Run the job
+        context.Database.Refresh();
+        this.RunJob(context);
+
+        // Ensure the asset still exists, but was marked for deletion
+        GameAsset? updatedAsset = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedAsset, Is.Not.Null);
+        Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Not.Null);
+        Assert.That(updatedAsset!.ShouldBeDeletedAt!, Is.EqualTo(context.Time.Now + TimeSpan.FromDays(1)));
+
+        // Fast forward and run the job again
+        context.Time.TimestampMilliseconds += 1000 * 60 * 60 * 24;
+        this.RunJob(context);
+
+        // Ensure the asset file still exists
+        Assert.That(dataStore.ExistsInStore(path), Is.True);
+        Assert.That(dataStore.GetKeysFromStore().Length, Is.EqualTo(1));
     }
 
     [Test]
