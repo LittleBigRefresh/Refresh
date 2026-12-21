@@ -26,8 +26,8 @@ Now, open the folder/workspace/solution with the IDE you chose. Explore the code
 
 To run the server software in Debug mode correctly, use these commands:
 
-- `$ mkdir -p bin/Debug/net9.0`
-- `$ cd bin/Debug/net9.0`
+- `$ mkdir -p bin/Debug/net11.0`
+- `$ cd bin/Debug/net11.0`
 - `$ dotnet run --project ../../../Refresh.GameServer.csproj`
 
 To run in release mode, simply append `--configuration Release` to the `dotnet run` invocation.

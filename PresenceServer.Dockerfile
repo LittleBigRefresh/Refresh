@@ -1,5 +1,5 @@
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:9.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /build
 
 COPY . .
@@ -13,7 +13,7 @@ RUN dotnet publish Refresh.PresenceServer -c ${BUILD_CONFIGURATION} --property:O
 
 # Final running container
 
-FROM mcr.microsoft.com/dotnet/runtime:9.0-alpine AS final
+FROM mcr.microsoft.com/dotnet/runtime:11.0 AS final
 
 # Add non-root user
 RUN set -eux && \
