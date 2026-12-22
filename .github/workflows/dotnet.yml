@@ -34,8 +34,7 @@ jobs:
     - name: Print VERSION variable for debugging
       run: echo "$VERSION"
 
-    # Must use dotnet run instead of dotnet test, else MTP won't print non-error logs to console.
-    # Must set output to detailed, else MTP won't print successful test method names/parameters.
+    # Must set output to detailed, else MTP won't print non-error logs, and successful test method/parameters, to console.
     - name: Run Tests
       run: dotnet test --output detailed -c Release --project ./RefreshTests.GameServer
       
