@@ -37,7 +37,7 @@ jobs:
     # Must use dotnet run instead of dotnet test, else MTP won't print non-error logs to console.
     # Must set output to detailed, else MTP won't print successful test method names/parameters.
     - name: Run Tests
-      run: dotnet run --output detailed -c Release --project ./RefreshTests.GameServer
+      run: dotnet test --output detailed -c Release --project ./RefreshTests.GameServer
       
     - name: Publish for Linux x64
       run: dotnet publish -c Release -r linux-x64 --self-contained Refresh.GameServer /p:Version=${VERSION}
