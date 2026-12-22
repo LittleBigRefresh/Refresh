@@ -17,10 +17,12 @@ FROM mcr.microsoft.com/dotnet/runtime:11.0 AS final
 
 # Add non-root user
 RUN set -eux && \
-apk add --no-cache su-exec && \
-su-exec nobody true && \
-addgroup -g 1001 refresh && \
-adduser -D -h /refresh -u 1001 -G refresh refresh && \
+apt update && \
+apt install -y gosu curl && \
+rm -rf /var/lib/apt/lists/* && \
+gosu nobody true && \
+groupadd -g 1001 refresh && \
+useradd -m --home /refresh -u 1001 -g refresh refresh &&\
 mkdir -p /refresh/data && \
 mkdir -p /refresh/app
 
