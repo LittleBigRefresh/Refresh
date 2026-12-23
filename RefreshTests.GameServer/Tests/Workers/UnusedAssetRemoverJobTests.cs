@@ -5,9 +5,15 @@ using Refresh.Core.Configuration;
 using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
+using Refresh.Database.Models.Levels.Challenges;
+using Refresh.Database.Models.Photos;
+using Refresh.Database.Models.Playlists;
+using Refresh.Database.Models.Reports;
 using Refresh.Database.Models.Users;
 using Refresh.Database.Models.Workers;
 using Refresh.Interfaces.Game.Endpoints.DataTypes.Request;
+using Refresh.Interfaces.Game.Types.Challenges.LbpHub;
+using Refresh.Interfaces.Game.Types.Playlists;
 using Refresh.Interfaces.Game.Types.UserData;
 using Refresh.Interfaces.Workers.Repeating;
 using Refresh.Workers;
@@ -572,36 +578,171 @@ public class UnusedAssetRemoverJobTests : GameServerTest
             GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
             Assert.That(updatedAsset, Is.Not.Null);
             Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+            Assert.That(context.Database.GetUsersDependingOnAssetCount(hash), Is.EqualTo(1));
         }
     }
 
     [Test]
     public void IgnoresAssetIfUsedByPlaylist()
     {
-        
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 20);
+
+        string iconHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX ", false);
+
+        GamePlaylist playlist = context.CreatePlaylist(context.CreateUser());
+        context.Database.UpdatePlaylist(playlist, new SerializedLbp1Playlist
+        {
+            Icon = iconHash
+        });
+
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
+
+        SimplePaginationState state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(1));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(1));
+
+        // Ensure the icon wasn't marked
+        GameAsset? updatedAsset = context.Database.GetAssetFromHash(iconHash);
+        Assert.That(updatedAsset, Is.Not.Null);
+        Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+        Assert.That(context.Database.GetPlaylistsDependingOnAssetCount(iconHash), Is.EqualTo(1));
     }
 
     [Test]
     public void IgnoresAssetIfUsedByPhoto()
     {
-        
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 20);
+
+        string smallHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX small", false);
+        string mediumHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX medium", false);
+        string largeHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX large", false);
+        string planHash = AddFakeAsset(context, GameAssetType.Texture, $"PLNb photo", false);
+
+        GamePhoto photo = context.Database.UploadPhoto(new SerializedPhoto
+        {
+            SmallHash = smallHash,
+            MediumHash = mediumHash,
+            LargeHash = largeHash,
+            PlanHash = planHash,
+        }, [], context.CreateUser(), null);
+
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
+
+        SimplePaginationState state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(4));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(4));
+
+        // Ensure the images and the plan weren't scheduled
+        List<string> unscheduledHashes = [smallHash, mediumHash, largeHash, planHash];
+        foreach (string hash in unscheduledHashes)
+        {
+            GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
+            Assert.That(updatedAsset, Is.Not.Null);
+            Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+            Assert.That(context.Database.GetPhotosDependingOnAssetCount(hash), Is.EqualTo(1));
+        }
     }
 
     [Test]
     public void IgnoresAssetIfUsedByGriefReport()
     {
-        
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 20);
+
+        string initialLevelHash = AddFakeAsset(context, GameAssetType.Texture, $"LVLb the original        level", false);
+        string initialPlanHash = AddFakeAsset(context, GameAssetType.Texture, $"PLNb original dependency", false);
+
+        string currentLevelHash = AddFakeAsset(context, GameAssetType.Texture, $"LVLb look at my mess", false);
+        string currentPlanHash = AddFakeAsset(context, GameAssetType.Texture, $"PLNb changed dependency", false);
+
+        string photoHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX photo", false);
+        string songStateHash = AddFakeAsset(context, GameAssetType.Texture, $"MATT useless", false);
+
+        GameGriefReport report = new()
+        {
+            InitialStateHash = initialLevelHash,
+            GriefStateHash = currentLevelHash,
+            PhotoAssetHash = photoHash,
+            Reporter = context.CreateUser()
+        };
+        context.Database.CreateReport(report);
+
+        context.Database.AddOrOverwriteAssetDependencyRelations(initialLevelHash, [initialPlanHash]);
+        context.Database.AddOrOverwriteAssetDependencyRelations(currentLevelHash, [currentPlanHash]);
+
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
+
+        SimplePaginationState state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(4));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(4));
+
+        // Ensure the levels, their dependencies, and the screenshot weren't scheduled, but the song state was,
+        // since we don't track it.
+        List<string> unscheduledHashes = [initialLevelHash, currentLevelHash, initialPlanHash, currentPlanHash, photoHash];
+        List<string> directDependentHashes = [initialLevelHash, currentLevelHash, photoHash];
+        foreach (string hash in unscheduledHashes)
+        {
+            GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
+            Assert.That(updatedAsset, Is.Not.Null);
+            Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+            if (directDependentHashes.Contains(hash))
+            {
+                Assert.That(context.Database.GetGriefReportsDependingOnAssetCount(hash), Is.EqualTo(1));
+                Assert.That(context.Database.GetAssetsDependingOnAssetCount(hash), Is.Zero);
+            }
+            else
+            {
+                Assert.That(context.Database.GetGriefReportsDependingOnAssetCount(hash), Is.Zero);
+                Assert.That(context.Database.GetAssetsDependingOnAssetCount(hash), Is.EqualTo(1));
+            }
+        }
+
+        GameAsset? updatedSongState = context.Database.GetAssetFromHash(songStateHash);
+        Assert.That(updatedSongState, Is.Not.Null);
+        Assert.That(updatedSongState!.ShouldBeDeletedAt, Is.Not.Null); // Is marked
+        Assert.That(context.Database.GetGriefReportsDependingOnAssetCount(songStateHash), Is.Zero);
     }
 
     [Test]
     public void IgnoresAssetIfUsedByChallengeScore()
     {
-        
-    }
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 20);
 
-    [Test]
-    public void IgnoresUnusedAssetsIfConfigNotEnabled()
-    {
-        
+        GameChallenge challenge = context.Database.CreateChallenge(new SerializedChallenge
+        {
+            Name = "epic name",
+            StartCheckpointUid = 1,
+            FinishCheckpointUid = 2,
+            Criteria = [new() {Type = 2}],
+            ExpiresAt = context.Time.Now.AddDays(1234).ToUnixTimeMilliseconds(),
+        }, context.CreateLevel(context.CreateUser()), context.CreateUser());
+
+        string ghostHash = AddFakeAsset(context, GameAssetType.ChallengeGhost, $"<ghost>legit</ghost>", false);
+
+        GameChallengeScore score = context.Database.CreateChallengeScore(new SerializedChallengeAttempt
+        {
+            Score = 1225,
+            GhostHash = ghostHash
+        }, challenge, context.CreateUser(), 24);
+
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
+
+        SimplePaginationState state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(1));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(1));
+
+        // Ensure the icon wasn't marked
+        GameAsset? updatedAsset = context.Database.GetAssetFromHash(ghostHash);
+        Assert.That(updatedAsset, Is.Not.Null);
+        Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+        Assert.That(context.Database.GetChallengeScoresDependingOnAssetCount(ghostHash), Is.EqualTo(1));
     }
 }
