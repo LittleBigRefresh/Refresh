@@ -105,6 +105,9 @@ namespace Refresh.Database.Migrations
                     b.Property<string>("OriginalUploaderUserId")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("ShouldBeDeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("SizeInBytes")
                         .HasColumnType("integer");
 

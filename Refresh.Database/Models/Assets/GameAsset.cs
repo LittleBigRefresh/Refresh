@@ -41,4 +41,6 @@ public partial class GameAsset
     
     //NOTE: there's no "as MIP photo hash" because theres no way to browse photos on LBP PSP.
     public string? AsMainlinePhotoHash { get; set; }
+
+    public DateTimeOffset? ShouldBeDeletedAt { get; set; }
 }

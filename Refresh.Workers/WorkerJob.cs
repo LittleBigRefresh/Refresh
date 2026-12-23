@@ -4,7 +4,7 @@ public abstract class WorkerJob
 {
     public bool FirstCycle { get; internal set; } = true;
 
-    public virtual bool CanExecute() => true; 
+    public virtual bool CanExecute(WorkContext context) => true; 
 
     /// <summary>
     /// Executes the job.

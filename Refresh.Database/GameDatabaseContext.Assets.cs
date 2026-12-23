@@ -55,6 +55,9 @@ public partial class GameDatabaseContext // Assets
             .AsEnumerable()
             .Select(a => a.Dependent);
 
+    public int GetAssetsDependingOnAssetCount(string hash)
+        => this.AssetDependencyRelations.Count(r => r.Dependency == hash);
+
     public void AddOrOverwriteAssetDependencyRelations(string dependent, IEnumerable<string> dependencies)
     {
         this.Write(() =>
@@ -94,6 +97,21 @@ public partial class GameDatabaseContext // Assets
     public void UpdateAssetsInDatabase(IEnumerable<GameAsset> assets)
     {
         this.GameAssets.UpdateRange(assets);
+        this.SaveChanges();
+    }
+
+    public void RemoveAssetFromDatabase(string hash)
+    {
+        this.GameAssets.RemoveRange(a => a.AssetHash == hash);
+        this.AssetDependencyRelations.RemoveRange(a => a.Dependent == hash);
+        // TODO recalculate filesize quota usage of uploader
+        this.SaveChanges();
+    }
+
+    public void ScheduleAssetForDeletion(GameAsset asset, DateTimeOffset? deleteAt)
+    {
+        this.GameAssets.Update(asset);
+        asset.ShouldBeDeletedAt = deleteAt;
         this.SaveChanges();
     }
 

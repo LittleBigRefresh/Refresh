@@ -29,7 +29,7 @@ namespace RefreshTests.GameServer;
 public class TestContext : IDisposable
 {
     public Lazy<TestRefreshGameServer> Server { get; }
-    public GameDatabaseContext Database { get; }
+    public GameDatabaseContext Database { get; protected set; }
     public TestGameDatabaseProvider DatabaseProvider { get; }
     public HttpClient Http { get; }
     public MockDateTimeProvider Time { get; }
@@ -168,10 +168,11 @@ public class TestContext : IDisposable
         return level;
     }
 
-    public GameLevel CreateLevelWithRootResource(GameUser author, string rootResource, TokenGame gameVersion = TokenGame.LittleBigPlanet1)
+    public GameLevel CreateLevelWithRootResource(GameUser author, string rootResource, TokenGame gameVersion = TokenGame.LittleBigPlanet1, string iconHash = "g18451")
     {
         GameLevelRequest levelRequest = new()
         {
+            IconHash = iconHash,
             RootResource = rootResource,
         };
 
@@ -355,6 +356,24 @@ public class TestContext : IDisposable
         server.Server.AddService(aipi);
 
         return aipi;
+    }
+
+    public void RefreshDatabase()
+    {
+        this.Database = this.DatabaseProvider.GetContext();
+    }
+
+    // TODO use this on all unit tests that edit time
+    public void IncrementTime(int milliseconds)
+    {
+        this.Time.TimestampMilliseconds += milliseconds;
+        ((MockDateTimeProvider)this.Server.Value.DateTimeProvider).TimestampMilliseconds += milliseconds;
+    }
+
+    public void SetTime(int milliseconds)
+    {
+        this.Time.TimestampMilliseconds = milliseconds;
+        ((MockDateTimeProvider)this.Server.Value.DateTimeProvider).TimestampMilliseconds = milliseconds;
     }
 
     public void Dispose()

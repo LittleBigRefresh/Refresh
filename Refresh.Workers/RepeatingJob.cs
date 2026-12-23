@@ -1,4 +1,6 @@
-﻿namespace Refresh.Workers;
+﻿using Refresh.Common.Time;
+
+namespace Refresh.Workers;
 
 public abstract class RepeatingJob : WorkerJob
 {
@@ -9,9 +11,9 @@ public abstract class RepeatingJob : WorkerJob
 
     private long _lastExecute = 0;
 
-    public override bool CanExecute()
+    public override bool CanExecute(WorkContext context)
     {
-        long now = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+        long now = context.TimeProvider.TimestampMilliseconds;
         if(now - _lastExecute < this.Interval) return false;
                 
         this._lastExecute = now;

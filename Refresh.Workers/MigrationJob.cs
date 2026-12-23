@@ -11,12 +11,13 @@ public abstract class MigrationJob<TEntity> : WorkerJob, IJobStoresState where T
     public object JobState { get; set; } = null!;
     public Type JobStateType => typeof(MigrationJobState);
     public WorkerClass JobClass => WorkerClass.Refresh;
+    public bool CanExecuteDependsOnState => true;
 
     public MigrationJobState? MigrationJobState => JobState as MigrationJobState;
 
     protected virtual int BatchCount => 1_000;
 
-    public override bool CanExecute()
+    public override bool CanExecute(WorkContext context)
     {
         return this.MigrationJobState == null || !this.MigrationJobState.StateInitialized || !this.MigrationJobState.Complete;
     }

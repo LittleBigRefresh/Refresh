@@ -200,5 +200,8 @@ public partial class GameDatabaseContext // Challenges
         ); 
     }
 
+    public int GetChallengeScoresDependingOnAssetCount(string hash)
+        => this.GameChallengeScores.Count(s => s.GhostHash == hash);
+
     #endregion
 }

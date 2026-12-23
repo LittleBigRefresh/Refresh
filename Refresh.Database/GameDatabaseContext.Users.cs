@@ -787,4 +787,10 @@ public partial class GameDatabaseContext // Users
     {
         this.EntityUploadRateLimits.RemoveRange(r => r.UserId == user.UserId && r.Entity == entity);
     }
+
+    public int GetUsersDependingOnAssetCount(string hash)
+        => this.GameUsers.Count(u => 
+            u.IconHash == hash || u.VitaIconHash == hash || u.BetaIconHash == hash
+            || u.YayFaceHash == hash || u.MehFaceHash == hash || u.BooFaceHash == hash
+            || u.Lbp2PlanetsHash == hash || u.Lbp3PlanetsHash == hash || u.VitaPlanetsHash == hash || u.BetaPlanetsHash == hash);
 }

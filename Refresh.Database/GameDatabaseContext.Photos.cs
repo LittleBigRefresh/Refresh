@@ -259,4 +259,8 @@ public partial class GameDatabaseContext // Photos
             this.RemovePhoto(photo);
         }
     }
+
+    public int GetPhotosDependingOnAssetCount(string hash)
+        => this.GamePhotos.Count(r => r.LargeAssetHash == hash || r.MediumAssetHash == hash
+            || r.SmallAssetHash == hash || r.PlanHash == hash);
 }

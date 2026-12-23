@@ -2,5 +2,5 @@
 
 public abstract class StartupJob : WorkerJob
 {
-    public override bool CanExecute() => this.FirstCycle;
+    public override bool CanExecute(WorkContext context) => this.FirstCycle;
 }

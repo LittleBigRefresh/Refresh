@@ -8,4 +8,5 @@ public interface IJobStoresState
     public object JobState { get; set; }
     public Type JobStateType { get; }
     public WorkerClass JobClass { get; }
+    public bool CanExecuteDependsOnState { get; }
 }
