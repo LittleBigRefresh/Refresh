@@ -21,7 +21,7 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 9.0.x
+        dotnet-version: 11.0.x
         
     - name: Set VERSION variable from tag (for tag pushes)
       if: ${{ contains(github.ref, 'refs/tags') }}
@@ -34,8 +34,9 @@ jobs:
     - name: Print VERSION variable for debugging
       run: echo "$VERSION"
 
-    - name: Test
-      run: dotnet test -c Release --verbosity normal
+    # Must set output to detailed, else MTP won't print non-error logs, and successful test method/parameters, to console.
+    - name: Run Tests
+      run: dotnet test --output detailed -c Release --project ./RefreshTests.GameServer
       
     - name: Publish for Linux x64
       run: dotnet publish -c Release -r linux-x64 --self-contained Refresh.GameServer /p:Version=${VERSION}
@@ -47,7 +48,7 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
           name: "Refresh for Linux x64"
-          path: "Refresh.GameServer/bin/Release/net9.0/linux-x64/publish/"
+          path: "Refresh.GameServer/bin/Release/net11.0/linux-x64/publish/"
           if-no-files-found: error
           retention-days: 30
           
@@ -55,6 +56,6 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
           name: "Refresh for Windows x64"
-          path: "Refresh.GameServer/bin/Release/net9.0/win-x64/publish/"
+          path: "Refresh.GameServer/bin/Release/net11.0/win-x64/publish/"
           if-no-files-found: error
           retention-days: 30

@@ -136,7 +136,7 @@ public class GameLevelResponse : GameMinimalLevelResponse, IDataConvertableFrom<
             response.YourLbp2PlayCount = plays;
             response.YourLbp3PlayCount = plays;
 
-            if (dataContext.Game is not TokenGame.LittleBigPlanet1 or TokenGame.LittleBigPlanetPSP)
+            if (dataContext.Game != TokenGame.LittleBigPlanet1 && dataContext.Game != TokenGame.LittleBigPlanetPSP)
             {
                 response.YourReview = SerializedGameReview.FromOld(dataContext.Database.GetReviewByLevelAndUser(old, dataContext.User), dataContext);
             }
