@@ -318,13 +318,126 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         Assert.That(updatedB, Is.Not.Null);
         Assert.That(updatedB!.UploadDate, Is.EqualTo(context.Time.Now));
         Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Was not marked, since it's less than 10 minutes old
-
     }
 
     [Test]
     public void IgnoresAssetIfUsedByAsset()
     {
-        
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 10);
+
+        dataStore.WriteToStore(PlanHash, "PLNb"u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = PlanHash,
+            AssetType = GameAssetType.Plan,
+            SizeInBytes = 4,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        dataStore.WriteToStore(IconHash, "TEX "u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHash,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 4,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        dataStore.WriteToStore(IconHashB, "TEX B"u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHashB,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 5,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        dataStore.WriteToStore(IconHashC, "TEX C"u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHashC,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 5,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        context.Database.AddOrOverwriteAssetDependencyRelations(PlanHash, [IconHash, IconHashC]);
+        context.Database.AddOrOverwriteAssetDependencyRelations(IconHashC, [IconHash, IconHashB]);
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
+
+        SimplePaginationState state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(4));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(4));
+
+        // Ensure Plan was scheduled, since it's the root asset, but all others weren't, since they're dependencies
+        GameAsset? updatedPlan = context.Database.GetAssetFromHash(PlanHash);
+        Assert.That(updatedPlan, Is.Not.Null);
+        Assert.That(updatedPlan!.ShouldBeDeletedAt, Is.Not.Null); // Is marked
+
+        GameAsset? updatedA = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedA, Is.Not.Null);
+        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        GameAsset? updatedB = context.Database.GetAssetFromHash(IconHashB);
+        Assert.That(updatedB, Is.Not.Null);
+        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        GameAsset? updatedC = context.Database.GetAssetFromHash(IconHashC);
+        Assert.That(updatedB, Is.Not.Null);
+        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        // Fast forward and then run job again so plan gets deleted.
+        // Second cycle right after is intended to ensure that IconHashC gets scheduled, since nothing depends on it anymore,
+        // but IconHash and IconHashC don't get scheduled, since IconHashC also depends on them, not just the plan.
+        context.IncrementTime(1000 * 60 * 60 * 24);
+
+        state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(3));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(3));
+        Assert.That(context.Database.GetAssetFromHash(PlanHash), Is.Null);
+
+        state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(3));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(3));
+
+        updatedA = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedA, Is.Not.Null);
+        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        updatedB = context.Database.GetAssetFromHash(IconHashB);
+        Assert.That(updatedB, Is.Not.Null);
+        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        updatedC = context.Database.GetAssetFromHash(IconHashC);
+        Assert.That(updatedC, Is.Not.Null);
+        Assert.That(updatedC!.ShouldBeDeletedAt, Is.Not.Null); // Is marked
+
+        // Fast forward and then run job again so icon C gets deleted.
+        // Second cycle right after should flag the remaining icons.
+        context.IncrementTime(1000 * 60 * 60 * 24);
+
+        state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(2));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(2));
+        Assert.That(context.Database.GetAssetFromHash(IconHashC), Is.Null);
+
+        state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(2));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(2));
+
+        updatedA = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedA, Is.Not.Null);
+        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Not.Null); // Is marked
+
+        updatedB = context.Database.GetAssetFromHash(IconHashB);
+        Assert.That(updatedB, Is.Not.Null);
+        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Not.Null); // Is marked
     }
 
     [Test]
