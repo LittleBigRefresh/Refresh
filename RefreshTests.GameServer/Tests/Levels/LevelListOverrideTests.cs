@@ -5,7 +5,6 @@ using Refresh.Core.Services;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Users;
 using RefreshTests.GameServer.Extensions;
-using RefreshTests.GameServer.Logging;
 using Refresh.Database.Models.Levels;
 using Refresh.Interfaces.Game.Types.Lists;
 
@@ -16,7 +15,7 @@ public class LevelListOverrideUnitTests
     [Test]
     public void CanOverrideLevel()
     {
-        using Logger logger = new([new NUnitSink()]);
+        using Logger logger = GameServerTest.Logger;
         PlayNowService service = new(logger, new PresenceService(logger, new IntegrationConfig()));
         GameUser user = new()
         {
