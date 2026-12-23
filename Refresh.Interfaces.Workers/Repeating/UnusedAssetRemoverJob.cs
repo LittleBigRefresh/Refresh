@@ -88,7 +88,8 @@ public class UnusedAssetRemoverJob : RepeatingJob, IJobStoresState
             }
 
             // Don't do anything with this asset if it was just uploaded; the client likely didn't get to uploading the dependent entity yet.
-            else if (asset.UploadDate >= now - TimeSpan.FromMinutes(10))
+            // Skip the asset if it's less than 10 minutes old, for leniency.
+            else if (asset.UploadDate.AddMinutes(10) > now)
             {
                 context.Logger.LogDebug(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) was just uploaded at {asset.UploadDate}, not checking usage. Skipping.");
                 continue;
