@@ -30,6 +30,10 @@ public class ConfigStore
         
             this.DryArchive = Config.LoadFromJsonFile<DryArchiveConfig>("dry.json", logger);
             this.EndpointRateLimits = Config.LoadFromJsonFile<EndpointRateLimitConfig>("endpointRateLimits.json", logger);
+
+            // If, for some reason, the operator has removed all digest keys, insert a single default key.
+            if (this.GameServer.Sha1DigestKeys.Length < 1) this.GameServer.Sha1DigestKeys = ["CustomServerDigest"];
+            if (this.GameServer.HmacDigestKeys.Length < 1) this.GameServer.HmacDigestKeys = ["CustomServerDigest"];
         }
     }
 
