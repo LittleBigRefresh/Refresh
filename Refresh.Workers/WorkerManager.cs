@@ -38,12 +38,18 @@ public class WorkerManager
 
     public void AddJob<TJob>() where TJob : WorkerJob, new()
     {
-        TJob worker = new();
-        this._jobs.Add(worker);
+        TJob job = new();
+        this.AddJob(job);
     }
-    public void AddJob(WorkerJob worker)
+    public void AddJob(WorkerJob job)
     {
-        this._jobs.Add(worker);
+        if (job is RepeatingJob repeatingJob)
+        {
+            repeatingJob.Initialize(this._timeProvider);
+        }
+
+        this._jobs.Add(job);
+        this._logger.LogTrace(RefreshContext.Worker, $"Added job {job.GetType().Name} to worker.");
     }
 
     public void RunWorkCycle()
@@ -59,21 +65,31 @@ public class WorkerManager
         
         foreach (WorkerJob job in this._jobs)
         {
-            if (!job.CanExecute())
-                continue;
+            // Ensure CanExecute() only gets called once per cycle, incase calling it changes what it'll return next time
+            // (e.g. RepeatingJob updating last execution timestamp whenever it's called).
+            // If it depends on job's state, call it after loading state, otherwise do it immediately.
             
             IJobStoresState? jobWithState = job as IJobStoresState;
             if (jobWithState != null)
             {
+                if (!jobWithState.CanExecuteDependsOnState && !job.CanExecute())
+                {
+                    continue;
+                }
+
                 object? jobState = context.Database.GetJobState(jobWithState.JobId, jobWithState.JobStateType, jobWithState.JobClass);
                 jobState ??= Activator.CreateInstance(jobWithState.JobStateType);
 
                 jobWithState.JobState = jobState!;
-                
-                // jobs that consume state may have different execution requirements when state is updated
-                // check again to handle this case. the check above is still retained to avoid unnecessary db lookups
-                if (!job.CanExecute())
+
+                if (jobWithState.CanExecuteDependsOnState && !job.CanExecute())
+                {
                     continue;
+                }
+            }
+            else if (!job.CanExecute())
+            {
+                continue;
             }
             
             this._logger.LogTrace(RefreshContext.Worker, $"Running work cycle for {job.GetType().Name}");

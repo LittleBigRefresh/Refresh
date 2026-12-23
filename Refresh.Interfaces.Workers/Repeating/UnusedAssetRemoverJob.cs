@@ -21,6 +21,7 @@ public class UnusedAssetRemoverJob : RepeatingJob, IJobStoresState
     public SimplePaginationState PaginationState => (SimplePaginationState)this.JobState;
     public Type JobStateType => typeof(SimplePaginationState);
     public WorkerClass JobClass => WorkerClass.Refresh;
+    public bool CanExecuteDependsOnState => false;
 
     private UnusedAssetBehaviour Config;
 

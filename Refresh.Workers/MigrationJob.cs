@@ -11,6 +11,7 @@ public abstract class MigrationJob<TEntity> : WorkerJob, IJobStoresState where T
     public object JobState { get; set; } = null!;
     public Type JobStateType => typeof(MigrationJobState);
     public WorkerClass JobClass => WorkerClass.Refresh;
+    public bool CanExecuteDependsOnState => true;
 
     public MigrationJobState? MigrationJobState => JobState as MigrationJobState;
 
