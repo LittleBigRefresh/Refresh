@@ -678,8 +678,8 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
 
         SimplePaginationState state = this.RunJob(context, manager);
-        Assert.That(state.Processed, Is.EqualTo(4));
-        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(4));
+        Assert.That(state.Processed, Is.EqualTo(6));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(6));
 
         // Ensure the levels, their dependencies, and the screenshot weren't scheduled, but the song state was,
         // since we don't track it.
@@ -722,7 +722,7 @@ public class UnusedAssetRemoverJobTests : GameServerTest
             StartCheckpointUid = 1,
             FinishCheckpointUid = 2,
             Criteria = [new() {Type = 2}],
-            ExpiresAt = context.Time.Now.AddDays(1234).ToUnixTimeMilliseconds(),
+            ExpiresAt = 3,
         }, context.CreateLevel(context.CreateUser()), context.CreateUser());
 
         string ghostHash = AddFakeAsset(context, GameAssetType.ChallengeGhost, $"<ghost>legit</ghost>", false);
