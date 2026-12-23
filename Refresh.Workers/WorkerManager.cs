@@ -69,7 +69,6 @@ public class WorkerManager
             {
                 if (!jobWithState.CanExecuteDependsOnState && !job.CanExecute(context))
                 {
-                    this._logger.LogTrace(RefreshContext.Worker, $"First con FAIL for {job.GetType().Name}");
                     continue;
                 }
 
@@ -80,13 +79,11 @@ public class WorkerManager
 
                 if (jobWithState.CanExecuteDependsOnState && !job.CanExecute(context))
                 {
-                    this._logger.LogTrace(RefreshContext.Worker, $"Second con FAIL for {job.GetType().Name}");
                     continue;
                 }
             }
             else if (!job.CanExecute(context))
             {
-                this._logger.LogTrace(RefreshContext.Worker, $"Third con FAIL for {job.GetType().Name}");
                 continue;
             }
             

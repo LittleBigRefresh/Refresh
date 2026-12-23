@@ -78,7 +78,6 @@ public class TestRefreshGameServer : RefreshGameServer
 
     protected override void SetupWorkers()
     {
-        Console.WriteLine($"SetupWorkers time {this.DateTimeProvider.Now}");
         this.WorkerManager = new(this.Logger, this._dataStore, this._databaseProvider, this.DateTimeProvider);
     }
 
