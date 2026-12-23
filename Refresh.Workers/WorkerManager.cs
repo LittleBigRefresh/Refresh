@@ -43,11 +43,6 @@ public class WorkerManager
     }
     public void AddJob(WorkerJob job)
     {
-        if (job is RepeatingJob repeatingJob)
-        {
-            repeatingJob.Initialize(this._timeProvider);
-        }
-
         this._jobs.Add(job);
         this._logger.LogTrace(RefreshContext.Worker, $"Added job {job.GetType().Name} to worker.");
     }
@@ -72,8 +67,9 @@ public class WorkerManager
             IJobStoresState? jobWithState = job as IJobStoresState;
             if (jobWithState != null)
             {
-                if (!jobWithState.CanExecuteDependsOnState && !job.CanExecute())
+                if (!jobWithState.CanExecuteDependsOnState && !job.CanExecute(context))
                 {
+                    this._logger.LogTrace(RefreshContext.Worker, $"First con FAIL for {job.GetType().Name}");
                     continue;
                 }
 
@@ -82,13 +78,15 @@ public class WorkerManager
 
                 jobWithState.JobState = jobState!;
 
-                if (jobWithState.CanExecuteDependsOnState && !job.CanExecute())
+                if (jobWithState.CanExecuteDependsOnState && !job.CanExecute(context))
                 {
+                    this._logger.LogTrace(RefreshContext.Worker, $"Second con FAIL for {job.GetType().Name}");
                     continue;
                 }
             }
-            else if (!job.CanExecute())
+            else if (!job.CanExecute(context))
             {
+                this._logger.LogTrace(RefreshContext.Worker, $"Third con FAIL for {job.GetType().Name}");
                 continue;
             }
             

@@ -9,17 +9,11 @@ public abstract class RepeatingJob : WorkerJob
     /// </summary>
     protected abstract int Interval { get; }
 
-    protected IDateTimeProvider TimeProvider { get; set; } = null!;
     private long _lastExecute = 0;
 
-    public void Initialize(IDateTimeProvider provider)
+    public override bool CanExecute(WorkContext context)
     {
-        this.TimeProvider = provider;
-    }
-
-    public override bool CanExecute()
-    {
-        long now = this.TimeProvider.Now.ToUnixTimeMilliseconds();
+        long now = context.TimeProvider.TimestampMilliseconds;
         if(now - _lastExecute < this.Interval) return false;
                 
         this._lastExecute = now;

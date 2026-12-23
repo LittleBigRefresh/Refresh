@@ -17,7 +17,7 @@ public abstract class MigrationJob<TEntity> : WorkerJob, IJobStoresState where T
 
     protected virtual int BatchCount => 1_000;
 
-    public override bool CanExecute()
+    public override bool CanExecute(WorkContext context)
     {
         return this.MigrationJobState == null || !this.MigrationJobState.StateInitialized || !this.MigrationJobState.Complete;
     }

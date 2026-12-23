@@ -362,6 +362,19 @@ public class TestContext : IDisposable
         this.Database = this.DatabaseProvider.GetContext();
     }
 
+    // TODO use this on all unit tests that edit time
+    public void IncrementTime(int milliseconds)
+    {
+        this.Time.TimestampMilliseconds += milliseconds;
+        ((MockDateTimeProvider)this.Server.Value.DateTimeProvider).TimestampMilliseconds += milliseconds;
+    }
+
+    public void SetTime(int milliseconds)
+    {
+        this.Time.TimestampMilliseconds = milliseconds;
+        ((MockDateTimeProvider)this.Server.Value.DateTimeProvider).TimestampMilliseconds = milliseconds;
+    }
+
     public void Dispose()
     {
         this.Database.Dispose();

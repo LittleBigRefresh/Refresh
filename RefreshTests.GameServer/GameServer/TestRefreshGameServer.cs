@@ -16,6 +16,7 @@ using Refresh.GameServer;
 using Refresh.Database;
 using RefreshTests.GameServer.Time;
 using Refresh.GameServer.Middlewares;
+using Refresh.Workers;
 
 namespace RefreshTests.GameServer.GameServer;
 
@@ -73,6 +74,22 @@ public class TestRefreshGameServer : RefreshGameServer
         
         // Must always be last, see comment in RefreshGameServer
         this.Server.AddService<DataContextService>();
+    }
+
+    protected override void SetupWorkers()
+    {
+        Console.WriteLine($"SetupWorkers time {this.DateTimeProvider.Now}");
+        this.WorkerManager = new(this.Logger, this._dataStore, this._databaseProvider, this.DateTimeProvider);
+    }
+
+    public void AddJob(WorkerJob job)
+    {
+        this.WorkerManager!.AddJob(job);
+    }
+
+    public WorkerManager GetWorkerManager()
+    {
+        return this.WorkerManager!;
     }
     
     [Pure]
