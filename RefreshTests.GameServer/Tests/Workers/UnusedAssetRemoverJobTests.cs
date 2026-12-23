@@ -17,6 +17,7 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     private const string IconHashB = "ce58c583988c5a9f60c00f8145b97a04f4734bb8"; // hash of "TEX B"
     private const string IconHashC = "b84db283f8bfb5647ebb3c3f7a91db40901fe5a0"; // hash of "TEX C"
     private const string PlanHash = "7ea4df0f7f357b33acfcda687ba8fa49a558d345"; // hash of "PLNb"
+    private const string LevelHash = "acddf3f9251c1ddb675ad81ba34ba16135b54aca"; // hash of "LVLb"
 
     private WorkerManager InitWorkerManager(TestContext context, int timeUntilDeletionDays, int jobIntervallMinutes, int assetsPerCycle)
     {
@@ -443,7 +444,78 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     [Test]
     public void IgnoresAssetIfUsedByLevel()
     {
-        
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 10);
+
+        dataStore.WriteToStore(LevelHash, "LVLb"u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = LevelHash,
+            AssetType = GameAssetType.Level,
+            SizeInBytes = 4,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        dataStore.WriteToStore(PlanHash, "PLNb"u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = PlanHash,
+            AssetType = GameAssetType.Plan,
+            SizeInBytes = 4,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        dataStore.WriteToStore(IconHash, "TEX "u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHash,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 4,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        dataStore.WriteToStore(IconHashB, "TEX B"u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHashB,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 5,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        context.Database.AddOrOverwriteAssetDependencyRelations(PlanHash, [IconHashB]);
+        context.Database.AddOrOverwriteAssetDependencyRelations(LevelHash, [PlanHash]);
+        context.CreateLevelWithRootResource(context.CreateUser(), LevelHash, iconHash: IconHash);
+
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
+
+        SimplePaginationState state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(4));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(4));
+        Assert.That(context.Database.GetLevelsDependingOnAssetCount(LevelHash), Is.EqualTo(1));
+        Assert.That(context.Database.GetLevelsDependingOnAssetCount(IconHash), Is.EqualTo(1));
+
+        // Ensure no assets were marked
+        GameAsset? updatedPlan = context.Database.GetAssetFromHash(PlanHash);
+        Assert.That(updatedPlan, Is.Not.Null);
+        Assert.That(updatedPlan!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        GameAsset? updatedA = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedA, Is.Not.Null);
+        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        GameAsset? updatedB = context.Database.GetAssetFromHash(IconHashB);
+        Assert.That(updatedB, Is.Not.Null);
+        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Not marked
+
+        GameAsset? updatedLevel = context.Database.GetAssetFromHash(LevelHash);
+        Assert.That(updatedLevel, Is.Not.Null);
+        Assert.That(updatedLevel!.ShouldBeDeletedAt, Is.Null); // Not marked
     }
 
     [Test]

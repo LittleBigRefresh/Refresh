@@ -168,10 +168,11 @@ public class TestContext : IDisposable
         return level;
     }
 
-    public GameLevel CreateLevelWithRootResource(GameUser author, string rootResource, TokenGame gameVersion = TokenGame.LittleBigPlanet1)
+    public GameLevel CreateLevelWithRootResource(GameUser author, string rootResource, TokenGame gameVersion = TokenGame.LittleBigPlanet1, string iconHash = "g18451")
     {
         GameLevelRequest levelRequest = new()
         {
+            IconHash = iconHash,
             RootResource = rootResource,
         };
 
