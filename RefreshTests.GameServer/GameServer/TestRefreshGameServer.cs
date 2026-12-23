@@ -14,7 +14,6 @@ using Refresh.Core.Types.Categories;
 using Refresh.Core.Types.Data;
 using Refresh.GameServer;
 using Refresh.Database;
-using RefreshTests.GameServer.Logging;
 using RefreshTests.GameServer.Time;
 using Refresh.GameServer.Middlewares;
 
@@ -50,13 +49,8 @@ public class TestRefreshGameServer : RefreshGameServer
             Behaviour = new DirectLoggingBehaviour(),
             MaxLevel = LogLevel.Trace,
         };
-
-        List<ILoggerSink> sinks = new(1)
-        {
-            new NUnitSink(),
-        };
         
-        return (logConfig, sinks);
+        return (logConfig, null);
     }
 
     protected override void SetupMiddlewares()

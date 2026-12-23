@@ -1,7 +1,7 @@
 using Bunkum.Core.Storage;
 using Bunkum.Protocols.Http.Direct;
 using NotEnoughLogs;
-using RefreshTests.GameServer.Logging;
+using NotEnoughLogs.Behaviour;
 using RefreshTests.GameServer.Time;
 
 namespace RefreshTests.GameServer.GameServer;
@@ -10,10 +10,11 @@ namespace RefreshTests.GameServer.GameServer;
 [CancelAfter(2000)]
 public class GameServerTest
 {
-    protected static readonly Logger Logger = new(
-[
-        new NUnitSink(),
-    ]);
+    public static readonly Logger Logger = new(new()
+        {
+            Behaviour = new DirectLoggingBehaviour(),
+            MaxLevel = LogLevel.Trace,
+        });
     
     // ReSharper disable once MemberCanBeMadeStatic.Global
     protected TestContext GetServer(bool startServer = true, IDataStore? dataStore = null)

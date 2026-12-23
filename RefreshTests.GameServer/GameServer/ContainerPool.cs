@@ -19,8 +19,7 @@ public class ContainerPool : IDisposable
             Console.WriteLine("Dequeuing postgres container succeeded but container itself is null!!");
         }
         
-        container = new PostgreSqlBuilder()
-            .WithImage("postgres:latest")
+        container = new PostgreSqlBuilder("postgres:latest")
             .WithDatabase("refresh")
             .Build();
         
