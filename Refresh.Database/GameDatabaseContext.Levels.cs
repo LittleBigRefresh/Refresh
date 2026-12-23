@@ -173,6 +173,7 @@ public partial class GameDatabaseContext // Levels
 
     public GameLevel UpdateLevel(ISerializedPublishLevel updateInfo, GameLevel level, TokenGame game = TokenGame.LittleBigPlanet1)
     {
+        this.GameLevels.Update(level);
         level.Title = updateInfo.Title;
         level.Description = updateInfo.Description;
         level.IconHash = updateInfo.IconHash;
@@ -212,6 +213,7 @@ public partial class GameDatabaseContext // Levels
 
     public GameLevel? UpdateLevel(IApiAdminEditLevelRequest body, GameLevel level, GameUser? updatingUser)
     {
+        this.GameLevels.Update(level);
         level.Title = body.Title ?? level.Title;
         level.IconHash = body.IconHash ?? level.IconHash;
         level.Description = body.Description ?? level.Description;
@@ -227,6 +229,7 @@ public partial class GameDatabaseContext // Levels
     
     public GameLevel? UpdateLevel(IApiEditLevelRequest body, GameLevel level, GameUser? updatingUser)
     {
+        this.GameLevels.Update(level);
         level.Title = body.Title ?? level.Title;
         level.IconHash = body.IconHash ?? level.IconHash;
         level.Description = body.Description ?? level.Description;
