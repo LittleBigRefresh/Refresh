@@ -69,8 +69,11 @@ public class UnusedAssetRemoverJobTests : GameServerTest
             AssetHash = IconHash,
             AssetType = GameAssetType.Texture,
             SizeInBytes = 4,
+            UploadDate = context.Time.Now,
             IsPSP = isPSP,
         });
+
+        context.IncrementTime(1000 * 60 * 10); // Ensure the asset isn't too young to be scheduled
 
         // Run the job
         context.Database.Refresh();
@@ -172,6 +175,7 @@ public class UnusedAssetRemoverJobTests : GameServerTest
                 AssetHash = assetHash,
                 AssetType = GameAssetType.Texture,
                 SizeInBytes = 6,
+                UploadDate = context.Time.Now,
                 IsPSP = isPSP,
             });
         }
@@ -184,6 +188,8 @@ public class UnusedAssetRemoverJobTests : GameServerTest
             context.Database.UpdateUserFaceIcons(user, assetHashToUse, "0", "0");
             context.RefreshDatabase();
         }
+
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
 
         // Run a few times and then check state
         SimplePaginationState state = this.RunJob(context, manager);
