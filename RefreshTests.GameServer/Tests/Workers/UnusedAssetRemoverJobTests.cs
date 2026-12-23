@@ -97,10 +97,10 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     }
 
     [Test]
-    [TestCase("lol")]
-    [TestCase("psp/lol")]
-    [TestCase($"idk/{IconHash}")]
-    [TestCase($"psp/idk/{IconHash}")]
+    [TestCase("lol")] // unhashed root file
+    [TestCase("psp/lol")] // unhashed psp file
+    [TestCase($"idk/{IconHash}")] // hashed file in unknown root subdirectory
+    [TestCase($"psp/idk/{IconHash}")] // hashed file in unknown psp subdirectory
     public void IgnoresAssetIfNotHashedOrInUnknownDirectory(string path)
     {
         using TestContext context = this.GetServer();
@@ -271,7 +271,48 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     [Test]
     public void IgnoresAssetIfTooNew()
     {
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 10);
+
+        dataStore.WriteToStore(IconHash, "TEX "u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHash,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 4,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
         
+        // This way only the second asset will be uploaded less than 10 minutes ago,
+        // first asset will be old enough to be checked (and marked for deletion).
+        context.IncrementTime(1000 * 60 * 10);
+
+        dataStore.WriteToStore(IconHashB, "TEX B"u8);
+        context.Database.AddAssetToDatabase(new GameAsset
+        {
+            AssetHash = IconHashB,
+            AssetType = GameAssetType.Texture,
+            SizeInBytes = 5,
+            UploadDate = context.Time.Now,
+            IsPSP = false,
+        });
+
+        SimplePaginationState state = this.RunJob(context, manager, false);
+        Assert.That(state.Processed, Is.EqualTo(2)); // Offset was incremented to 2, since nothing was deleted yet
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(2));
+
+        GameAsset? updatedA = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(updatedA, Is.Not.Null);
+        Assert.That(updatedA!.UploadDate.AddMinutes(10), Is.EqualTo(context.Time.Now));
+        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Not.Null); // Was marked, since it's at least 10 minutes old
+
+        GameAsset? updatedB = context.Database.GetAssetFromHash(IconHashB);
+        Assert.That(updatedB, Is.Not.Null);
+        Assert.That(updatedB!.UploadDate, Is.EqualTo(context.Time.Now));
+        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Was not marked, since it's less than 10 minutes old
+
     }
 
     [Test]
