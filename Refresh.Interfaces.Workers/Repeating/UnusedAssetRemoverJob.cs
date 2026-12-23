@@ -134,12 +134,16 @@ public class UnusedAssetRemoverJob : RepeatingJob, IJobStoresState
                 }
                 else if (asset.ShouldBeDeletedAt == null)
                 {
-                    // TODO allow operator to configure time span
                     // TODO separate time span for plans, since those will be unreferenced if they're only used for the PSN item gifting feature
                     DateTimeOffset deleteAt = now + TimeSpan.FromDays(this.Config.TimeUntilDeletionDays);
                     context.Logger.LogInfo(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) is no longer used, marking for deletion at {deleteAt}.");
                     context.Database.ScheduleAssetForDeletion(asset, deleteAt);
                     scheduledCount++;
+                }
+                else if (asset.ShouldBeDeletedAt != null)
+                {
+                    context.Logger.LogDebug(RefreshContext.Worker, $"Asset '{path}' ({asset.AssetType}) is not used, and already marked for deletion at {asset.ShouldBeDeletedAt}.");
+
                 }
             }
             else if (asset.ShouldBeDeletedAt != null)
@@ -150,6 +154,8 @@ public class UnusedAssetRemoverJob : RepeatingJob, IJobStoresState
             }
         }
         
+        // Subtracting deleted count so pagination doesn't break, since we're shrinking our page size in that case.
+        this.PaginationState.Processed += (takenCount - deletedCount);
         context.Logger.LogInfo(RefreshContext.Worker, $"Checked {takenCount} assets for deletion (scheduled {scheduledCount} for deletion, unscheduled {unscheduledCount}, deleted {deletedCount}).");
     }
 }
