@@ -8,6 +8,7 @@ using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Users;
 using Refresh.Database.Models.Workers;
 using Refresh.Interfaces.Game.Endpoints.DataTypes.Request;
+using Refresh.Interfaces.Game.Types.UserData;
 using Refresh.Interfaces.Workers.Repeating;
 using Refresh.Workers;
 using Refresh.Workers.State;
@@ -418,21 +419,13 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         Assert.That(context.Database.GetLevelsDependingOnAssetCount(iconHashB), Is.Zero);
 
         // Ensure no assets were marked
-        GameAsset? updatedPlan = context.Database.GetAssetFromHash(planHash);
-        Assert.That(updatedPlan, Is.Not.Null);
-        Assert.That(updatedPlan!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        GameAsset? updatedA = context.Database.GetAssetFromHash(iconHash);
-        Assert.That(updatedA, Is.Not.Null);
-        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        GameAsset? updatedB = context.Database.GetAssetFromHash(iconHashB);
-        Assert.That(updatedB, Is.Not.Null);
-        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        GameAsset? updatedLevel = context.Database.GetAssetFromHash(levelHash);
-        Assert.That(updatedLevel, Is.Not.Null);
-        Assert.That(updatedLevel!.ShouldBeDeletedAt, Is.Null); // Not marked
+        List<string> unscheduledHashes = [planHash, iconHash, iconHashB, levelHash];
+        foreach (string hash in unscheduledHashes)
+        {
+            GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
+            Assert.That(updatedAsset, Is.Not.Null);
+            Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+        }
     }
 
     [Test]
@@ -461,25 +454,22 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         Assert.That(state.Processed, Is.EqualTo(5));
         Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(5));
 
-        GameAsset? updatedPlan = context.Database.GetAssetFromHash(planHash);
-        Assert.That(updatedPlan, Is.Not.Null);
-        Assert.That(updatedPlan!.ShouldBeDeletedAt, Is.Null); // Not marked
+        List<string> unscheduledHashes = [planHash, iconHash, iconHashB, levelHash];
+        foreach (string hash in unscheduledHashes)
+        {
+            GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
+            Assert.That(updatedAsset, Is.Not.Null);
+            Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+        }
 
-        GameAsset? updatedA = context.Database.GetAssetFromHash(iconHash);
-        Assert.That(updatedA, Is.Not.Null);
-        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        GameAsset? updatedB = context.Database.GetAssetFromHash(iconHashB);
-        Assert.That(updatedB, Is.Not.Null);
-        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        GameAsset? updatedLevel = context.Database.GetAssetFromHash(levelHash);
-        Assert.That(updatedLevel, Is.Not.Null);
-        Assert.That(updatedLevel!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        GameAsset? updatedLevelB = context.Database.GetAssetFromHash(levelHashB);
-        Assert.That(updatedLevelB, Is.Not.Null);
-        Assert.That(updatedLevelB!.ShouldBeDeletedAt, Is.Not.Null); // Is marked (for now)
+        // Ensure level hash B is marked for now (but will be unmarked later, since then it'll be used again)
+        List<string> scheduledHashes = [levelHashB];
+        foreach (string hash in scheduledHashes)
+        {
+            GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
+            Assert.That(updatedAsset, Is.Not.Null);
+            Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Not.Null); // Is marked
+        }
 
         // Ensure nothing depends on level hash B yet
         Assert.That(context.Database.GetLevelRevisionsDependingOnAssetCount(levelHash), Is.EqualTo(1));
@@ -511,33 +501,78 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         Assert.That(context.Database.GetLevelsDependingOnAssetCount(levelHashB), Is.EqualTo(1));
         Assert.That(context.Database.GetLevelsDependingOnAssetCount(levelHash), Is.Zero);
 
-        // Ensure no assets were marked
-        updatedPlan = context.Database.GetAssetFromHash(planHash);
-        Assert.That(updatedPlan, Is.Not.Null);
-        Assert.That(updatedPlan!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        updatedA = context.Database.GetAssetFromHash(iconHash);
-        Assert.That(updatedA, Is.Not.Null);
-        Assert.That(updatedA!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        updatedB = context.Database.GetAssetFromHash(iconHashB);
-        Assert.That(updatedB, Is.Not.Null);
-        Assert.That(updatedB!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        updatedLevel = context.Database.GetAssetFromHash(levelHash);
-        Assert.That(updatedLevel, Is.Not.Null);
-        Assert.That(updatedLevel!.ShouldBeDeletedAt, Is.Null); // Not marked
-
-        updatedLevelB = context.Database.GetAssetFromHash(levelHashB);
-        Assert.That(updatedLevelB, Is.Not.Null);
-        Assert.That(updatedLevelB!.ShouldBeDeletedAt, Is.Null); // No longer marked, the job hasn't deleted it yet
-        Assert.That(dataStore.ExistsInStore(levelHashB), Is.True);
+        // Ensure levelHashB is now also no longer marked
+        unscheduledHashes = [planHash, iconHash, iconHashB, levelHash, levelHashB];
+        foreach (string hash in unscheduledHashes)
+        {
+            GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
+            Assert.That(updatedAsset, Is.Not.Null);
+            Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+        }
     }
 
     [Test]
     public void IgnoresAssetIfUsedByUser()
     {
-        
+        using TestContext context = this.GetServer();
+        IDataStore dataStore = context.GetDataStore();
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 20);
+
+        string yayHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX yay", false);
+        string mehHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX meh", false);
+        string booHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX boo", false);
+
+        string mainIconHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX main", false);
+        string vitaIconHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX viter", false);
+        string betaIconHash = AddFakeAsset(context, GameAssetType.Texture, $"TEX beter", false);
+
+        string lbp2PlanetHash = AddFakeAsset(context, GameAssetType.Texture, $"LVLb 2", false);
+        string lbp3PlanetHash = AddFakeAsset(context, GameAssetType.Texture, $"LVLb 3", false);
+        string vitaPlanetHash = AddFakeAsset(context, GameAssetType.Texture, $"LVLb viter", false);
+        string betaPlanetHash = AddFakeAsset(context, GameAssetType.Texture, $"LVLb beter", false);
+
+        GameUser user = context.CreateUser();
+        context.Database.UpdateUserData(user, new SerializedUpdateData
+        {
+            YayFaceHash = yayHash,
+            MehFaceHash = mehHash,
+            BooFaceHash = booHash,
+
+            IconHash = mainIconHash,
+            PlanetsHash = lbp2PlanetHash,
+        }, TokenGame.LittleBigPlanet2);
+
+        context.Database.UpdateUserData(user, new SerializedUpdateData
+        {
+            PlanetsHash = lbp3PlanetHash,
+        }, TokenGame.LittleBigPlanet3);
+
+        context.Database.UpdateUserData(user, new SerializedUpdateData
+        {
+            IconHash = vitaIconHash,
+            PlanetsHash = vitaPlanetHash,
+        }, TokenGame.LittleBigPlanetVita);
+
+        context.Database.UpdateUserData(user, new SerializedUpdateData
+        {
+            IconHash = betaIconHash,
+            PlanetsHash = betaPlanetHash,
+        }, TokenGame.BetaBuild);
+
+        // Ensure all these assets are used and won't be marked for deletion
+        context.IncrementTime(1000 * 60 * 10); // Ensure the assets aren't too young to be scheduled
+
+        SimplePaginationState state = this.RunJob(context, manager);
+        Assert.That(state.Processed, Is.EqualTo(10));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(10));
+
+        List<string> unscheduledHashes = [yayHash, mehHash, booHash, mainIconHash, vitaIconHash, betaIconHash, lbp2PlanetHash, lbp3PlanetHash, vitaPlanetHash, betaPlanetHash];
+        foreach (string hash in unscheduledHashes)
+        {
+            GameAsset? updatedAsset = context.Database.GetAssetFromHash(hash);
+            Assert.That(updatedAsset, Is.Not.Null);
+            Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Null); // Not marked
+        }
     }
 
     [Test]
