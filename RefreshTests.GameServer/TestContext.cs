@@ -29,7 +29,7 @@ namespace RefreshTests.GameServer;
 public class TestContext : IDisposable
 {
     public Lazy<TestRefreshGameServer> Server { get; }
-    public GameDatabaseContext Database { get; }
+    public GameDatabaseContext Database { get; protected set; }
     public TestGameDatabaseProvider DatabaseProvider { get; }
     public HttpClient Http { get; }
     public MockDateTimeProvider Time { get; }
@@ -355,6 +355,11 @@ public class TestContext : IDisposable
         server.Server.AddService(aipi);
 
         return aipi;
+    }
+
+    public void RefreshDatabase()
+    {
+        this.Database = this.DatabaseProvider.GetContext();
     }
 
     public void Dispose()
