@@ -106,7 +106,7 @@ public partial class GameUser : IRateLimitUser
     /// </summary>
     public bool UnescapeXmlSequences { get; set; }
 
-    public GameUserRole Role { get; set; } = GameUserRole.NewUser;
+    public GameUserRole Role { get; set; } = GameUserRole.User;
 
     /// <summary>
     /// Whether planets containing mods or VoiceRecordings should be shown in-game
