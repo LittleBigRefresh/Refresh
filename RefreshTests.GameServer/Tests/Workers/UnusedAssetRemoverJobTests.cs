@@ -18,18 +18,26 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     private const string IconHashC = "b84db283f8bfb5647ebb3c3f7a91db40901fe5a0"; // hash of "TEX C"
     private const string PlanHash = "7ea4df0f7f357b33acfcda687ba8fa49a558d345"; // hash of "PLNb"
 
-    private WorkerManager InitWorkerManager(TestContext context)
+    private WorkerManager InitWorkerManager(TestContext context, int timeUntilDeletionDays, int jobIntervallMinutes, int assetsPerCycle)
     {
-        WorkerManager manager = new(context.Server.Value.Logger, context.GetDataStore(), context.DatabaseProvider, context.Time);
-        manager.AddJob(new UnusedAssetRemoverJob(context.Server.Value.GameServerConfig.UnusedAssetBehaviour));
+        UnusedAssetBehaviour config = context.Server.Value.GameServerConfig.UnusedAssetBehaviour;
+        config.ScheduleForDeletionIfUnused = true;
+        config.TimeUntilDeletionDays = timeUntilDeletionDays;
+        config.TimeBetweenCyclesMinutes = jobIntervallMinutes;
+        config.NumberOfCheckedAssetsPerCycle = assetsPerCycle;
+
+        WorkerManager manager = context.Server.Value.GetWorkerManager();
+        manager.AddJob(new UnusedAssetRemoverJob(config));
         return manager;
     }
 
     private SimplePaginationState RunJob(TestContext context, WorkerManager manager, bool skipToNextInterval = true)
     {
+        UnusedAssetBehaviour config = context.Server.Value.GameServerConfig.UnusedAssetBehaviour;
+
         if (skipToNextInterval)
         {
-            context.Time.TimestampMilliseconds += 1000 * 60;
+            context.IncrementTime(config.TimeBetweenCyclesMinutes * 60 * 1000); // minutes -> milliseconds
         }
         manager.RunWorkCycle();
         context.RefreshDatabase();
@@ -47,17 +55,14 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     {
         using TestContext context = this.GetServer();
         IDataStore dataStore = context.GetDataStore();
-        UnusedAssetBehaviour config = context.Server.Value.GameServerConfig.UnusedAssetBehaviour;
-        config.TimeUntilDeletionDays = 1;
-        config.ScheduleForDeletionIfUnused = true;
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 10);
 
-        WorkerManager manager = this.InitWorkerManager(context);
         string path = isPSP ? "psp/" + IconHash : IconHash;
 
         // Upload an asset and don't use it
         dataStore.WriteToStore(path, "TEX "u8);
         Assert.That(dataStore.ExistsInStore(path), Is.True);
-        Assert.That(dataStore.GetKeysFromStore().Length, Is.EqualTo(1));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(1));
 
         context.Database.AddAssetToDatabase(new GameAsset
         {
@@ -78,14 +83,14 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         Assert.That(updatedAsset!.ShouldBeDeletedAt!, Is.EqualTo(context.Time.Now + TimeSpan.FromDays(1)));
 
         // Fast forward and run the job again
-        context.Time.TimestampMilliseconds += 1000 * 60 * 60 * 24;
+        context.IncrementTime(1000 * 60 * 60 * 24);
 
         context.Database.Refresh();
         this.RunJob(context, manager);
 
         // Ensure the asset file and DB entity were both removed
         Assert.That(dataStore.ExistsInStore(path), Is.False);
-        Assert.That(dataStore.GetKeysFromStore().Length, Is.Zero);
+        Assert.That(dataStore.GetKeysFromStore(), Is.Empty);
 
         updatedAsset = context.Database.GetAssetFromHash(IconHash);
         Assert.That(updatedAsset, Is.Null);
@@ -100,34 +105,32 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     {
         using TestContext context = this.GetServer();
         IDataStore dataStore = context.GetDataStore();
-        UnusedAssetBehaviour config = context.Server.Value.GameServerConfig.UnusedAssetBehaviour;
-        config.TimeUntilDeletionDays = 1;
-        config.ScheduleForDeletionIfUnused = true;
-
-        WorkerManager manager = this.InitWorkerManager(context);
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 10);
 
         // Upload an asset and don't use it
         dataStore.WriteToStore(path, "TEX "u8);
         Assert.That(dataStore.ExistsInStore(path), Is.True);
-        Assert.That(dataStore.GetKeysFromStore().Length, Is.EqualTo(1));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(1));
 
         // Run the job
         context.Database.Refresh();
         this.RunJob(context, manager);
 
-        // Ensure the asset still exists, but was marked for deletion
+        // Ensure the asset still exists, and doesn't exist in DB
+        Assert.That(dataStore.ExistsInStore(path), Is.True);
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(1));
         GameAsset? updatedAsset = context.Database.GetAssetFromHash(IconHash);
-        Assert.That(updatedAsset, Is.Not.Null);
-        Assert.That(updatedAsset!.ShouldBeDeletedAt, Is.Not.Null);
-        Assert.That(updatedAsset!.ShouldBeDeletedAt!, Is.EqualTo(context.Time.Now + TimeSpan.FromDays(1)));
+        Assert.That(context.Database.GetAssetFromHash(IconHash), Is.Null);
 
         // Fast forward and run the job again
-        context.Time.TimestampMilliseconds += 1000 * 60 * 60 * 24;
+        context.IncrementTime(1000 * 60 * 60 * 24);
         this.RunJob(context, manager);
 
         // Ensure the asset file still exists
         Assert.That(dataStore.ExistsInStore(path), Is.True);
-        Assert.That(dataStore.GetKeysFromStore().Length, Is.EqualTo(1));
+        Assert.That(dataStore.GetKeysFromStore(), Has.Length.EqualTo(1));
+        updatedAsset = context.Database.GetAssetFromHash(IconHash);
+        Assert.That(context.Database.GetAssetFromHash(IconHash), Is.Null);
     }
 
     [Test]
@@ -137,13 +140,8 @@ public class UnusedAssetRemoverJobTests : GameServerTest
     {
         using TestContext context = this.GetServer();
         IDataStore dataStore = context.GetDataStore();
-        UnusedAssetBehaviour config = context.Server.Value.GameServerConfig.UnusedAssetBehaviour;
-        config.TimeUntilDeletionDays = 1;
-        config.NumberOfCheckedAssetsPerCycle = 2;
-        config.TimeBetweenCyclesMinutes = 1;
-        config.ScheduleForDeletionIfUnused = true;
+        WorkerManager manager = this.InitWorkerManager(context, 1, 1, 2); // Only 2 assets per cycle for easier testing
 
-        WorkerManager manager = this.InitWorkerManager(context);
         string assetPathToRemove = "";
         string assetPathToUse = "";
         string assetHashToUse = "";
@@ -218,7 +216,7 @@ public class UnusedAssetRemoverJobTests : GameServerTest
         // Ensure the one asset we
         // Since our offset is already 2, we'll first delete asset #3 and #4, then only #5 since it's the last one,
         // then we'll wrap back to assets #1 and #2, and then we'll no longer have any assets left, so offset should be 0 after one more cycle.
-        context.Time.TimestampMilliseconds += 1000 * 60 * 60 * 24;
+        context.IncrementTime(1000 * 60 * 60 * 24);
 
         // Reset offset to 0
         context.Database.UpdateOrCreateJobState(nameof(UnusedAssetRemoverJob), new SimplePaginationState
