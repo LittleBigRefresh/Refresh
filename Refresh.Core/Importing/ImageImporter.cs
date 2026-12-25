@@ -90,6 +90,12 @@ public partial class ImageImporter : Importer
             (GameAssetType type, GameAssetFormat) assetType = this.DetermineAssetType(span, isPsp ? TokenPlatform.PSP : TokenPlatform.Website);
             type = assetType.type;
         }
+
+        // Check beforehand, before creating an empty file and throwing an exception with useless text because of this.
+        if (type == GameAssetType.Mip && PSPKey.Value == null)
+        {
+            throw new InvalidOperationException($"Cannot convert MIP to PNG because the PSP encryption key is missing.");
+        }
         
         using Stream stream = dataStore.GetStreamFromStore(dataStorePath);
         using Stream writeStream = dataStore.OpenWriteStream($"png/{hash}");
