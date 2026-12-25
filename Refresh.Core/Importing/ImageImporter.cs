@@ -65,8 +65,8 @@ public partial class ImageImporter : Importer
         {
             try
             {
-                this.Info($"Imported {asset.AssetType} {asset.AssetHash} ({assetQueue.Count} remaining)");
                 this.ImportAsset(asset.AssetHash, asset.IsPSP, asset.AssetType, dataStore);
+                this.Info($"Imported {asset.AssetType} {asset.AssetHash} ({assetQueue.Count} remaining)");
             }
             catch (Exception ex)
             {
