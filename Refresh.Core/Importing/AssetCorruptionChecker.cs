@@ -45,6 +45,8 @@ public class AssetCorruptionChecker : Importer
         ConcurrentDictionary<int, GamePhoto> affectedPhotos = new();
         ConcurrentDictionary<ObjectId, GameChallengeScore> affectedScores = new();
 
+        this.Stopwatch.Start();
+
         this.Info($"Part 1: Gathering and deleting all corrupt assets in store.");
         
         for (int i = 0; i < taskCount; i++)
@@ -465,7 +467,7 @@ public class AssetCorruptionChecker : Importer
 
                 foreach (KeyValuePair<ObjectId, int> pair in deletedPhotoCountPerUser)
                 {
-                    database.AddErrorNotification("Photos removed", $"Hi, we have removed {pair.Value} of your photos because their images were corrupt. "
+                    database.AddErrorNotification("Photos removed", $"Hi, we have removed {pair.Value} of your photos because all their images were corrupt. "
                         + "Please review your published photo list on your profile, and re-publish any missing ones. We're sorry for the inconvenience.",
                         pair.Key);
                 }
@@ -487,13 +489,14 @@ public class AssetCorruptionChecker : Importer
 
                 foreach (KeyValuePair<ObjectId, int> pair in deletedScoreCountPerUser)
                 {
-                    database.AddErrorNotification("Challenge scores removed", $"Hi, we have removed {pair.Value} of your challenge scores because their ghost data was corrupt. "
+                    database.AddErrorNotification("Challenge scores removed", $"Hi, we have removed {pair.Value} of your challenge scores because their ghost assets were corrupt. "
                         + "We're sorry for the inconvenience.",
                         pair.Key);
                 }
             })
         ]);
 
-        this.Info($"We are DONE!");
+        this.Stopwatch.Stop();
+        this.Info($"We are DONE! Corrupt asset removal took {this.Stopwatch.ElapsedMilliseconds}ms in total.");
     }
 }
