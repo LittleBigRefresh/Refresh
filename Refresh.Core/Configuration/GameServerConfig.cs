@@ -8,7 +8,7 @@ namespace Refresh.Core.Configuration;
 [SuppressMessage("ReSharper", "RedundantDefaultMemberInitializer")]
 public class GameServerConfig : Config
 {
-    public override int CurrentConfigVersion => 30;
+    public override int CurrentConfigVersion => 31;
     public override int Version { get; set; } = 0;
 
     protected override void Migrate(int oldVer, dynamic oldConfig)
@@ -115,39 +115,18 @@ public class GameServerConfig : Config
             this.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.TimeSpanHours;
             this.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.LevelQuota;
         }
-
-        // In version 29, the NewUser role and its related config options
-        // (NewUserPermissions and HoursUntilNewAccountNoLongerNew) were added.
-        // At this point, NormalUserPermissions will already be fully migrated, so we can just copy it.
-        if (oldVer < 29)
-        {
-            this.NewUserPermissions = this.NormalUserPermissions;
-        }
     }
 
     public string LicenseText { get; set; } = "Welcome to Refresh!";
 
     /// <summary>
-    /// Role-specific permissions for new users.
-    /// </summary>
-    public RolePermissions NewUserPermissions = new();
-    /// <summary>
-    /// Role-specific permissions for normal, not-new users.
+    /// Role-specific permissions for normal users.
     /// </summary>
     public RolePermissions NormalUserPermissions = new();
     /// <summary>
     /// Role-specific permissions for trusted users and above.
     /// </summary>
     public RolePermissions TrustedUserPermissions = new();
-
-    /// <summary>
-    /// The minimum age (time after registration) an account must have before it automatically gets promoted from
-    /// NewUser to User.
-    /// We do this by using NewUserJob to compare the account's age, and if it is old enough, we update their role.
-    /// Currently, the only difference between new users and regular users is that we apply NewUserPermissions
-    /// instead of NormalUserPermissions, which you can freely configure in this config.
-    /// </summary>
-    public int HoursUntilNewAccountNoLongerNew { get; set; } = 24 * 7; // TODO should we think of a better name?
 
     public bool AllowUsersToUseIpAuthentication { get; set; } = false;
     public bool PermitPsnLogin { get; set; } = true;

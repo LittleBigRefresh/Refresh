@@ -19,7 +19,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0.x
+          dotnet-version: 11.0.x
 
       - name: Set VERSION variable from tag (for tag pushes)
         run: echo "VERSION=${GITHUB_REF/refs\/tags\/v/}" >> $GITHUB_ENV
@@ -29,6 +29,9 @@ jobs:
 
       - name: Publish for Linux x64
         run: dotnet publish -c Release -r linux-x64 --self-contained Refresh.GameServer /p:Version=${VERSION}
+
+      - name: Publish for Linux arm64
+        run: dotnet publish -c Release -r linux-arm64 --self-contained Refresh.GameServer /p:Version=${VERSION}
 
       - name: Publish for Windows x64
         run: dotnet publish -c Release -r win-x64 --self-contained Refresh.GameServer /p:Version=${VERSION}
@@ -44,15 +47,18 @@ jobs:
           repo: LittleBigRefresh/refresh-web
           branch: legacy
           if_no_artifact_found: fail
-          path: "Refresh.GameServer/bin/Release/net9.0/linux-x64/publish/web"
+          path: "Refresh.GameServer/bin/Release/net11.0/linux-x64/publish/web"
 
       - name: Copy artifact to windows build directory
-        run: cp -r "Refresh.GameServer/bin/Release/net9.0/linux-x64/publish/web" "Refresh.GameServer/bin/Release/net9.0/win-x64/publish/"
+        run: cp -r "Refresh.GameServer/bin/Release/net11.0/linux-x64/publish/web" "Refresh.GameServer/bin/Release/net11.0/win-x64/publish/"
 
       - name: Create zip files
         run: |
-          cd Refresh.GameServer/bin/Release/net9.0/linux-x64/publish/
+          cd Refresh.GameServer/bin/Release/net11.0/linux-x64/publish/
           zip -r "../../../../../../Refresh_for_Linux_x64.zip" .
+
+          cd ../../linux-arm64/publish/
+          zip -r "../../../../../../Refresh_for_Linux_arm64.zip" .
 
           cd ../../win-x64/publish/
           zip -r "../../../../../../Refresh_for_Windows_x64.zip" .

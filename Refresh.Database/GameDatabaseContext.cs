@@ -52,6 +52,7 @@ public partial class GameDatabaseContext : DbContext, IDatabaseContext
     internal DbSet<RateLevelRelation> RateLevelRelations { get; set; }
     internal DbSet<Event> Events { get; set; }
     internal DbSet<GameScore> GameScores { get; set; }
+    internal DbSet<GameScorePlayer> GameScorePlayers { get; set; }
     internal DbSet<GameAsset> GameAssets { get; set; }
     internal DbSet<GameNotification> GameNotifications { get; set; }
     internal DbSet<GamePhoto> GamePhotos { get; set; }
@@ -98,7 +99,7 @@ public partial class GameDatabaseContext : DbContext, IDatabaseContext
         this._dbConfig = dbConfig;
     }
 
-    [Obsolete("For use by the `dotnet ef` tool only.", true)]
+    [Obsolete("For use by the `dotnet dotnet-ef` tool only.", true)]
     public GameDatabaseContext() : this(new Logger(), new SystemDateTimeProvider(), new EmptyDatabaseConfig())
     {}
 

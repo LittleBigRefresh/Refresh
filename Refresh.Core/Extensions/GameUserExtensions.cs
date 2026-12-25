@@ -36,7 +36,6 @@ public static class GameUserExtensions
         {
             >= GameUserRole.Trusted => config.TrustedUserPermissions,
             GameUserRole.User => config.NormalUserPermissions,
-            GameUserRole.NewUser => config.NewUserPermissions,
             _ => RolePermissions.FromRestrictedUser,
         };
     }

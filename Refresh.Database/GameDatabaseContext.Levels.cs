@@ -191,7 +191,7 @@ public partial class GameDatabaseContext // Levels
         level.BackgroundGuid = updateInfo.BackgroundGuid;
 
         // Only update labels if this level is updated in a game which supports them, to not lose the labels
-        if (game is not TokenGame.LittleBigPlanet1 or TokenGame.LittleBigPlanetPSP)
+        if (game != TokenGame.LittleBigPlanet1 && game != TokenGame.LittleBigPlanetPSP)
         {
             level.Labels = updateInfo.FinalPublisherLabels.ToList();
         }
