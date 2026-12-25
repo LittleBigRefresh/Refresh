@@ -30,6 +30,9 @@ jobs:
       - name: Publish for Linux x64
         run: dotnet publish -c Release -r linux-x64 --self-contained Refresh.GameServer /p:Version=${VERSION}
 
+      - name: Publish for Linux ARM64
+        run: dotnet publish -c Release -r linux-arm64 --self-contained Refresh.GameServer /p:Version=${VERSION}
+
       - name: Publish for Windows x64
         run: dotnet publish -c Release -r win-x64 --self-contained Refresh.GameServer /p:Version=${VERSION}
 
@@ -53,6 +56,9 @@ jobs:
         run: |
           cd Refresh.GameServer/bin/Release/net11.0/linux-x64/publish/
           zip -r "../../../../../../Refresh_for_Linux_x64.zip" .
+
+          cd ../../linux-arm64/publish/
+          zip -r "../../../../../../Refresh_for_Linux_arm64.zip" .
 
           cd ../../win-x64/publish/
           zip -r "../../../../../../Refresh_for_Windows_x64.zip" .
