@@ -67,29 +67,30 @@ public class AssetCorruptionChecker : Importer
                     }
 
                     // if the filename isn't actually a hash, skip it, since we're going to use that hash to check the asset.
-                    string hash = isPsp ? path[4..] : path;
-                    if (!CommonPatterns.Sha1Regex().IsMatch(hash))
+                    string expectedHash = isPsp ? path[4..] : path;
+                    if (!CommonPatterns.Sha1Regex().IsMatch(expectedHash))
                     {
-                        this.Info($"Filename '{hash}' from path '{path}' doesn't seem to have a hash as its name, skipping.");
+                        this.Info($"Filename '{expectedHash}' from path '{path}' doesn't seem to have a hash as its name, skipping.");
                         continue;
                     }
             
                     byte[] data = dataStore.GetDataFromStore(path);
                     string realHash = HexHelper.BytesToHexString(SHA1.HashData(data));
 
-                    if (realHash == hash)
+                    if (realHash == expectedHash)
                     {
                         this.Info($"File '{path}'s real hash is '{realHash}', it is not corrupt. Skipping.");
                         continue;
                     }
 
-                    GameUser? uploader = database.GetAssetFromHash(hash)?.OriginalUploader;
+                    GameUser? uploader = database.GetAssetFromHash(expectedHash)?.OriginalUploader;
 
-                    this.Info($"File '{path}' has supposed hash '{hash}', but real hash is '{realHash}'! WE WILL DELETE IT!");
+                    this.Info($"File '{path}' has supposed hash '{expectedHash}', but real hash is '{realHash}'! WE WILL DELETE IT!");
                     dataStore.RemoveFromStore(path);
+                    dataStore.RemoveFromStore("png/" + expectedHash); // Make sure to also delete the exported PNG if it exists
 
                     this.Info($"Deleting file '{path}'s GameAsset entry (if there is one).");
-                    database.RemoveAssetByHash(hash);
+                    database.RemoveAssetByHash(expectedHash);
 
                     if (uploader != null)
                     {
@@ -100,12 +101,12 @@ public class AssetCorruptionChecker : Importer
 
                     if (isPsp)
                     {
-                        deletedPspAssetHashes.Add(hash);
+                        deletedPspAssetHashes.Add(expectedHash);
                         this.Info($"Deletion of corrupt PSP asset file '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
                     }
                     else
                     {
-                        deletedNormalAssetHashes.Add(hash);
+                        deletedNormalAssetHashes.Add(expectedHash);
                         this.Info($"Deletion of corrupt normal asset file '{path}' complete! (total deletions: {Interlocked.Increment(ref deleted)})");
                     }
                 }
