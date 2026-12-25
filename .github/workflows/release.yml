@@ -30,7 +30,7 @@ jobs:
       - name: Publish for Linux x64
         run: dotnet publish -c Release -r linux-x64 --self-contained Refresh.GameServer /p:Version=${VERSION}
 
-      - name: Publish for Linux ARM64
+      - name: Publish for Linux arm64
         run: dotnet publish -c Release -r linux-arm64 --self-contained Refresh.GameServer /p:Version=${VERSION}
 
       - name: Publish for Windows x64
