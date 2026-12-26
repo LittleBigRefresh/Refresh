@@ -66,8 +66,7 @@ public class ResourceApiEndpoints : EndpointGroup
         => this.DownloadGameAsset(context, dataStore, $"psp/{hash}");
     [ApiV3Endpoint("assets/{hash}/image", ContentType.Png), Authentication(false)]
    
-[DocSummary("Downloads any game texture as a PNG image.")]
-   
+    [DocSummary("Downloads any game texture (if it can be converted) as a PNG. Sent as image/png")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashMissingErrorWhen)]
@@ -110,14 +109,12 @@ public class ResourceApiEndpoints : EndpointGroup
 
         bool gotData = dataStore.TryGetDataFromStore("png/" + realHash, out byte[]? data);
         if (data == null || !gotData) return ApiInternalError.CouldNotGetAssetError;
-       context.ResponseHeaders["Cache-Control"] = "max-age=9204111";
-      
+        context.ResponseHeaders["Cache-Control"] = "max-age=9204111"; // 1 week, data may or may not change
 
         return new Response(data, ContentType.Png);
     }
 
     [ApiV3Endpoint("assets/psp/{hash}/image", ContentType.Png), Authentication(false)]
-   
     [DocSummary("Downloads any PSP game texture (if it can be converted) as a PNG. Sent as image/png")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
