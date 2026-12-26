@@ -81,7 +81,14 @@ public class ResourceApiEndpoints : EndpointGroup
         
         if (!CommonPatterns.Sha1Regex().IsMatch(realHash)) return ApiValidationError.HashInvalidError;
         if (string.IsNullOrWhiteSpace(realHash)) return ApiValidationError.HashMissingError;
-        if (!dataStore.ExistsInStore(hash)) return ApiNotFoundError.Instance;
+        if (!dataStore.ExistsInStore(hash))
+        {
+            // Cache missing assets briefly, in case they are uploaded soon after.
+            // The cache header is set here instead of relying on ClientCacheResponse,
+            // as that header is removed from error responses.
+            context.ResponseHeaders["Cache-Control"] = "max-age=300";
+            return ApiNotFoundError.Instance;
+        }
 
         if (!dataStore.ExistsInStore("png/" + realHash))
         {
