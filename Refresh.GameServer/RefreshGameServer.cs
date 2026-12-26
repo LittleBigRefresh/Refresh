@@ -151,9 +151,15 @@ public class RefreshGameServer : RefreshServer
         this.Server.AddService(new GuidCheckerService(this._configStore.GameServer, this.Server.Logger));
         this.Server.AddAutoDiscover(serverBrand: $"{this._configStore.GameServer.InstanceName} (Refresh)",
             baseEndpoint: GameEndpointAttribute.BaseRoute[..^1],
-            usesCustomDigestKey: true,
             serverDescription: this._configStore.GameServer.InstanceDescription,
-            bannerImageUrl: "https://github.com/LittleBigRefresh/Branding/blob/main/logos/refresh_type.png?raw=true");
+            bannerImageUrl: "https://github.com/LittleBigRefresh/Branding/blob/main/logos/refresh_type.png?raw=true",
+            serverOwner: this._configStore.ContactInfo.AdminName,
+            usesCustomDigestKey: true,
+            digestKeys: new()
+            {
+                Sha1 = this._configStore.GameServer.Sha1DigestKeys.First(),
+                Hmac = this._configStore.GameServer.HmacDigestKeys.First(),
+            });
         
 #pragma warning disable CA1825
 #pragma warning disable CA1861
