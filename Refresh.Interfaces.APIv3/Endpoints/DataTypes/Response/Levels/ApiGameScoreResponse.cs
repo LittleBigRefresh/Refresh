@@ -11,7 +11,7 @@ public class ApiGameScoreResponse : IApiResponse, IDataConvertableFrom<ApiGameSc
     public required string ScoreId { get; set; }
     public required ApiGameLevelResponse Level { get; set; }
     public required IEnumerable<ApiGameUserResponse> Players { get; set; }
-    public required ApiMinimalUserResponse Publisher { get; set; }
+    public required ApiGameUserResponse Publisher { get; set; }
     public required DateTimeOffset ScoreSubmitted { get; set; }
     public required int Score { get; set; }
     public required int Rank { get; set; }
@@ -28,8 +28,8 @@ public class ApiGameScoreResponse : IApiResponse, IDataConvertableFrom<ApiGameSc
         {
             ScoreId = old.ScoreId.ToString()!,
             Level = ApiGameLevelResponse.FromOld(old.Level, dataContext)!,
+            Publisher = ApiGameUserResponse.FromOld(old.Publisher, dataContext)!,
             Players = ApiGameUserResponse.FromOldList(old.Players.Select(p => p.User), dataContext),
-            Publisher = ApiMinimalUserResponse.FromOld(old.Publisher, dataContext)!,
             ScoreSubmitted = old.ScoreSubmitted,
             Score = old.Score,
             ScoreType = old.ScoreType,
