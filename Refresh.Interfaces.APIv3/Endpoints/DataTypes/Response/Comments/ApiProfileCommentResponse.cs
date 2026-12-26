@@ -10,8 +10,8 @@ public class ApiProfileCommentResponse : IApiResponse, IDataConvertableFrom<ApiP
 {
     public required int CommentId { get; set; }
     public required string Content { get; set; }
-    public required ApiMinimalUserResponse Publisher { get; set; }
-    public required ApiMinimalUserResponse Profile { get; set; }
+    public required ApiGameUserResponse Publisher { get; set; }
+    public required ApiGameUserResponse Profile { get; set; }
     public required ApiRatingResponse Rating { get; set; }
     public required DateTimeOffset Timestamp { get; set; }
     
@@ -23,8 +23,8 @@ public class ApiProfileCommentResponse : IApiResponse, IDataConvertableFrom<ApiP
         {
             CommentId = old.SequentialId,
             Content = old.Content,
-            Publisher = ApiMinimalUserResponse.FromOld(old.Author, dataContext)!,
-            Profile = ApiMinimalUserResponse.FromOld(old.Profile, dataContext)!,
+            Publisher = ApiGameUserResponse.FromOld(old.Author, dataContext)!,
+            Profile = ApiGameUserResponse.FromOld(old.Profile, dataContext)!,
             Rating = ApiRatingResponse.FromRating
             (
                 dataContext.Database.GetTotalRatingsForProfileComment(old, RatingType.Yay),
