@@ -7,7 +7,9 @@ public class ResourceApiTests : GameServerTest
     [Test]
     [TestCase("/api/v3/assets/{0}/download")]
     [TestCase("/api/v3/assets/psp/{0}/download")]
-    public void MissingAssetDownloadHasShortCacheHeader(string routeFormat)
+    [TestCase("/api/v3/assets/{0}/image")]
+    [TestCase("/api/v3/assets/psp/{0}/image")]
+    public void MissingAssetHasShortCacheHeader(string routeFormat)
     {
         using TestContext context = this.GetServer();
         string hash = new('0', 40);
