@@ -25,7 +25,6 @@ namespace Refresh.Interfaces.APIv3.Endpoints;
 public class ResourceApiEndpoints : EndpointGroup
 {
     [ApiV3Endpoint("assets/{hash}/download"), Authentication(false)]
-    [ClientCacheResponse(31556952)] // 1 year, we don't expect the data to change
     [DocSummary("Downloads the raw data for an asset hash. Sent as application/octet-stream")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
@@ -40,16 +39,23 @@ public class ResourceApiEndpoints : EndpointGroup
 
         if (!CommonPatterns.Sha1Regex().IsMatch(realHash)) return ApiValidationError.HashInvalidError;
         if (string.IsNullOrWhiteSpace(realHash)) return ApiValidationError.HashMissingError;
-        if (!dataStore.ExistsInStore(hash)) return ApiNotFoundError.Instance;
+        if (!dataStore.ExistsInStore(hash))
+        {
+            // Cache missing assets briefly, in case they are uploaded soon after.
+            // The cache header is set here instead of with ClientCacheResponse,
+            // as that header is removed from error responses.
+            context.ResponseHeaders["Cache-Control"] = "max-age=300";
+            return ApiNotFoundError.Instance;
+        }
 
         bool gotData = dataStore.TryGetDataFromStore(hash, out byte[]? data);
         if (data == null || !gotData) return ApiInternalError.CouldNotGetAssetError;
 
+        context.ResponseHeaders["Cache-Control"] = "max-age=31556952"; // 1 year
         return new Response(data, ContentType.BinaryData);
     }
 
     [ApiV3Endpoint("assets/psp/{hash}/download"), Authentication(false)]
-    [ClientCacheResponse(31556952)] // 1 year, we don't expect the data to change
     [DocSummary("Downloads the raw data for a PSP asset hash. Sent as application/octet-stream")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
@@ -58,9 +64,8 @@ public class ResourceApiEndpoints : EndpointGroup
     public Response DownloadPspGameAsset(RequestContext context, IDataStore dataStore,
         [DocSummary("The SHA1 hash of the asset")] string hash)
         => this.DownloadGameAsset(context, dataStore, $"psp/{hash}");
-    
     [ApiV3Endpoint("assets/{hash}/image", ContentType.Png), Authentication(false)]
-    [ClientCacheResponse(9204111)] // 1 week, data may or may not change
+   
     [DocSummary("Downloads any game texture (if it can be converted) as a PNG. Sent as image/png")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
@@ -75,7 +80,14 @@ public class ResourceApiEndpoints : EndpointGroup
         
         if (!CommonPatterns.Sha1Regex().IsMatch(realHash)) return ApiValidationError.HashInvalidError;
         if (string.IsNullOrWhiteSpace(realHash)) return ApiValidationError.HashMissingError;
-        if (!dataStore.ExistsInStore(hash)) return ApiNotFoundError.Instance;
+        if (!dataStore.ExistsInStore(hash))
+        {
+            // Cache missing assets briefly, in case they are uploaded soon after.
+            // The cache header is set here instead of relying on ClientCacheResponse,
+            // as that header is removed from error responses.
+            context.ResponseHeaders["Cache-Control"] = "max-age=300";
+            return ApiNotFoundError.Instance;
+        }
 
         if (!dataStore.ExistsInStore("png/" + realHash))
         {
@@ -97,12 +109,12 @@ public class ResourceApiEndpoints : EndpointGroup
 
         bool gotData = dataStore.TryGetDataFromStore("png/" + realHash, out byte[]? data);
         if (data == null || !gotData) return ApiInternalError.CouldNotGetAssetError;
+        context.ResponseHeaders["Cache-Control"] = "max-age=9204111"; // 1 week, data may or may not change
 
         return new Response(data, ContentType.Png);
     }
 
     [ApiV3Endpoint("assets/psp/{hash}/image", ContentType.Png), Authentication(false)]
-    [ClientCacheResponse(9204111)] // 1 week, data may or may not change
     [DocSummary("Downloads any PSP game texture (if it can be converted) as a PNG. Sent as image/png")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
