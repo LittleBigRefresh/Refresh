@@ -628,7 +628,7 @@ public class ReportingEndpointsTests : GameServerTest
             RedirectGriefReportsToPhotos = true
         });
 
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         EntityUploadRateLimitProperties uploadConfig = new()
         {
             Enabled = true,

@@ -24,7 +24,7 @@ public class ReviewEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.RateLevel)]
     public Response SubmitLevelDpadRating(RequestContext context, GameDatabaseContext database, GameUser user, string slotType,
-        int id, GameServerConfig config, DataContext dataContext)
+        int id, RolePermissionsConfig config, DataContext dataContext)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -53,7 +53,7 @@ public class ReviewEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.RateLevel)]
     public Response SubmitLevelStarRating(RequestContext context, GameDatabaseContext database, GameUser user, string slotType, int id, 
-        DataContext dataContext, GameServerConfig config)
+        DataContext dataContext, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return Unauthorized;
@@ -140,7 +140,7 @@ public class ReviewEndpoints : EndpointGroup
         SerializedGameReview body,
         GameUser user,
         IDateTimeProvider timeProvider,
-        GameServerConfig config,
+        RolePermissionsConfig config,
         DataContext dataContext)
     {
         if (user.IsWriteBlocked(config))
@@ -187,7 +187,7 @@ public class ReviewEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.RateReview)]
     public Response SubmitReviewRating(RequestContext request, GameDatabaseContext database, GameUser user, int levelId,
-        string username, GameServerConfig config)
+        string username, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;

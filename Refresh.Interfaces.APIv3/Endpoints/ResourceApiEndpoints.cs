@@ -166,7 +166,7 @@ public class ResourceApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.BodyMustBeImageErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.ApiUploadImage)]
     public ApiResponse<ApiGameAssetResponse> UploadImageAsset(RequestContext context, GameDatabaseContext database,
-        IDataStore dataStore, AssetImporter importer, GameServerConfig config,
+        IDataStore dataStore, AssetImporter importer, RolePermissionsConfig config,
         [DocSummary("The SHA1 hash of the asset")]
         string hash,
         byte[] body, GameUser user, DataContext dataContext,

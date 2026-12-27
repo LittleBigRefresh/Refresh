@@ -137,7 +137,7 @@ public class PlaylistUploadTests : GameServerTest
     public void CannotCreateSubPlaylistWhileReadOnlyMode()
     {
         using TestContext context = this.GetServer();
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         config.NormalUserPermissions.ReadOnlyMode = true;
         config.TrustedUserPermissions.ReadOnlyMode = true;
 
@@ -170,7 +170,7 @@ public class PlaylistUploadTests : GameServerTest
     public void CanCreateRootPlaylistWhileReadOnlyMode()
     {
         using TestContext context = this.GetServer();
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         config.NormalUserPermissions.ReadOnlyMode = true;
         config.TrustedUserPermissions.ReadOnlyMode = true;
 
@@ -555,7 +555,7 @@ public class PlaylistUploadTests : GameServerTest
         GameUser user = context.CreateUser("PlaylistOTrolle");
 
         // Prepare config
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         EntityUploadRateLimitProperties uploadConfig = new()
         {
             Enabled = true,

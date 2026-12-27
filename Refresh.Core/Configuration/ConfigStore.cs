@@ -15,13 +15,17 @@ public class ConfigStore
 
     public DryArchiveConfig DryArchive { get; }
     public EndpointRateLimitConfig EndpointRateLimits { get; }
+    public RolePermissionsConfig RolePermissions { get; }
 
     private static readonly Lock ConfigLock = new();
     public ConfigStore(Logger logger)
     {
         lock (ConfigLock)
         {
-            this.GameServer = Config.LoadFromJsonFile<GameServerConfig>("refreshGameServer.json", logger);
+            // Must load this before GameServerConfig so we could migrate configs from GameServerConfig to RolePermissionsConfig
+            this.RolePermissions = Config.LoadFromJsonFile<RolePermissionsConfig>("userRolePermissions.json", logger);
+
+            this.GameServer = Config.LoadFromJsonFile<GameServerConfig>("refreshGameServer.json", logger, [this.RolePermissions]);
             this.Database = Config.LoadFromJsonFile<DatabaseConfig>("db.json", logger);
         
             this.ContactInfo = Config.LoadFromJsonFile<ContactInfoConfig>("contactInfo.json", logger);
@@ -48,6 +52,7 @@ public class ConfigStore
 
         this.DryArchive = new DryArchiveConfig();
         this.EndpointRateLimits = new EndpointRateLimitConfig();
+        this.RolePermissions = new RolePermissionsConfig();
     }
 
     public void AddToBunkum(BunkumServer server)
@@ -59,5 +64,6 @@ public class ConfigStore
         server.AddConfig(this.RichPresence);
         server.AddConfig(this.DryArchive);
         server.AddConfig(this.EndpointRateLimits);
+        server.AddConfig(this.RolePermissions);
     }
 }

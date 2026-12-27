@@ -30,7 +30,7 @@ public class PhotoEndpoints : EndpointGroup
     [EndpointRateLimit(EndpointBucketId.GameUploadPhoto)]
     public Response UploadPhoto(RequestContext context, SerializedPhoto body, GameDatabaseContext database,
         GameUser user, IDataStore dataStore, AssetImporter importer,
-        DataContext dataContext, AipiService? aipi, GameServerConfig config)
+        DataContext dataContext, AipiService? aipi, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;

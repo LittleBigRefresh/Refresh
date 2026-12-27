@@ -212,7 +212,7 @@ public class UserEndpoints : EndpointGroup
     [RequireEmailVerified]
     [NullStatusCode(BadRequest)]
     [EndpointRateLimit(EndpointBucketId.GameSyncPinProgress)]
-    public SerializedPins? UpdatePins(RequestContext context, DataContext dataContext, GameUser user, SerializedPins body, GameServerConfig config)
+    public SerializedPins? UpdatePins(RequestContext context, DataContext dataContext, GameUser user, SerializedPins body, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return null;

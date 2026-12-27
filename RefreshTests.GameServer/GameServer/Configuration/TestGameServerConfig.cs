@@ -5,9 +5,9 @@ namespace RefreshTests.GameServer.GameServer.Configuration;
 
 public class TestGameServerConfig : GameServerConfig
 {
-    public void TestMigration()
+    public void TestMigration(RolePermissionsConfig rolePermsConfig)
     {
-        this.Migrate(this.Version, this);
+        this.MigrateUsingOtherConfigs(this.Version, this, [rolePermsConfig]);
     }
 
     // Various attributes to migrate from
@@ -25,4 +25,7 @@ public class TestGameServerConfig : GameServerConfig
     public int MaximumAssetSafetyLevel { get; set; } = 0;
     public int MaximumAssetSafetyLevelForTrustedUsers { get; set; } = 0;
     public int UserFilesizeQuota { get; set; } = 141;
+
+    public RolePermissions NormalUserPermissions = new();
+    public RolePermissions TrustedUserPermissions = new();
 }

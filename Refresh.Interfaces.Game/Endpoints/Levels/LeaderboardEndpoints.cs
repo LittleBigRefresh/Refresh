@@ -93,7 +93,7 @@ public class LeaderboardEndpoints : EndpointGroup
     [GameEndpoint("scoreboard/{slotType}/{id}", ContentType.Xml, HttpMethods.Post)]
     [EndpointRateLimit(EndpointBucketId.GameUploadLevelScore)]
     [RequireEmailVerified]
-    public Response SubmitScore(RequestContext context, GameUser user, GameServerConfig config,
+    public Response SubmitScore(RequestContext context, GameUser user, RolePermissionsConfig config,
         GameDatabaseContext database, string slotType, int id, SerializedScore body, Token token,
         DataContext dataContext)
     {

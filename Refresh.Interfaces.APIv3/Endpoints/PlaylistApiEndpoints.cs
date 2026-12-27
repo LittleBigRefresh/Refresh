@@ -73,7 +73,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocQueryParam("parentId", "If set, the new playlist will be added to the playlist specified by ID here instead of the root playlist. "
         + "If the specified playlist doesn't exist or is not owned by the user calling this endpoint, nothing will happen.")]
     public ApiResponse<ApiGamePlaylistResponse> CreatePlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, ApiPlaylistCreationRequest body, GameServerConfig config, AssetImporter importer, AipiService? aipi)
+        GameUser user, ApiPlaylistCreationRequest body, RolePermissionsConfig config, AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -135,7 +135,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.InvalidTextureGuidErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistMetadata)]
     public ApiResponse<ApiGamePlaylistResponse> UpdatePlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, ApiPlaylistCreationRequest body, int id, GameServerConfig config, AssetImporter importer, AipiService? aipi)
+        GameUser user, ApiPlaylistCreationRequest body, int id, RolePermissionsConfig config, AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -190,7 +190,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
     public ApiOkResponse AddLevelToPlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, int playlistId, int levelId, GameServerConfig config)
+        GameUser user, int playlistId, int levelId, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -215,7 +215,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
     public ApiOkResponse RemoveLevelFromPlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, int playlistId, int levelId, GameServerConfig config)
+        GameUser user, int playlistId, int levelId, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -243,7 +243,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocError(typeof(ApiInternalError), ApiInternalError.ValidationIsTakingTooLongErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
     public ApiOkResponse AddPlaylistToPlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, int playlistId, int subPlaylistId, GameServerConfig config)
+        GameUser user, int playlistId, int subPlaylistId, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -284,7 +284,7 @@ public class PlaylistApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.SubPlaylistMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
     public ApiOkResponse RemovePlaylistFromPlaylist(RequestContext context, DataContext dataContext,
-        GameUser user, int playlistId, int subPlaylistId, GameServerConfig config)
+        GameUser user, int playlistId, int subPlaylistId, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;

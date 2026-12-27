@@ -179,7 +179,7 @@ public class PublishEndpoints : EndpointGroup
     public Response StartPublish(RequestContext context,
         GameLevelRequest body,
         DataContext dataContext,
-        GameServerConfig config,
+        RolePermissionsConfig config,
         AssetImporter importer,
         AipiService? aipi,
         GameUser user)
@@ -230,7 +230,7 @@ public class PublishEndpoints : EndpointGroup
         GameUser user,
         AssetImporter importer,
         AipiService? aipi,
-        GameServerConfig config)
+        RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;

@@ -1,3 +1,4 @@
+using Refresh.Core.Configuration;
 using Refresh.Database.Models.Assets;
 using RefreshTests.GameServer.GameServer.Configuration;
 
@@ -24,25 +25,27 @@ public class GameServerConfigTests : GameServerTest
             UserFilesizeQuota = 141,
         };
 
-        config.TestMigration();
+        RolePermissionsConfig roleConfig = new();
 
-        Assert.That(config.NormalUserPermissions.ReadOnlyMode, Is.True);
-        Assert.That(config.TrustedUserPermissions.ReadOnlyMode, Is.False);
+        config.TestMigration(roleConfig);
 
-        Assert.That(config.NormalUserPermissions.LevelUploadRateLimit.Enabled, Is.True);
-        Assert.That(config.TrustedUserPermissions.LevelUploadRateLimit.Enabled, Is.True);
+        Assert.That(roleConfig.NormalUserPermissions.ReadOnlyMode, Is.True);
+        Assert.That(roleConfig.TrustedUserPermissions.ReadOnlyMode, Is.False);
 
-        Assert.That(config.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(67));
-        Assert.That(config.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(67));
+        Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.Enabled, Is.True);
+        Assert.That(roleConfig.TrustedUserPermissions.LevelUploadRateLimit.Enabled, Is.True);
 
-        Assert.That(config.NormalUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(2));
-        Assert.That(config.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(2));
+        Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(67));
+        Assert.That(roleConfig.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(67));
 
-        Assert.That(config.NormalUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous | AssetFlags.Media));
-        Assert.That(config.TrustedUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Modded));
+        Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(2));
+        Assert.That(roleConfig.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(2));
 
-        Assert.That(config.NormalUserPermissions.UserFilesizeQuota, Is.EqualTo(141));
-        Assert.That(config.TrustedUserPermissions.UserFilesizeQuota, Is.EqualTo(141));
+        Assert.That(roleConfig.NormalUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous | AssetFlags.Media));
+        Assert.That(roleConfig.TrustedUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Modded));
+
+        Assert.That(roleConfig.NormalUserPermissions.UserFilesizeQuota, Is.EqualTo(141));
+        Assert.That(roleConfig.TrustedUserPermissions.UserFilesizeQuota, Is.EqualTo(141));
     }
 
     [Test]
@@ -71,15 +74,17 @@ public class GameServerConfigTests : GameServerTest
             },
         };
 
-        config.TestMigration();
+        RolePermissionsConfig roleConfig = new();
 
-        Assert.That(config.NormalUserPermissions.LevelUploadRateLimit.Enabled, Is.True);
-        Assert.That(config.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(1234567));
-        Assert.That(config.NormalUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(852094));
+        config.TestMigration(roleConfig);
 
-        Assert.That(config.TrustedUserPermissions.LevelUploadRateLimit.Enabled, Is.False);
-        Assert.That(config.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(230));
-        Assert.That(config.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(7122036));
+        Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.Enabled, Is.True);
+        Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(1234567));
+        Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(852094));
+
+        Assert.That(roleConfig.TrustedUserPermissions.LevelUploadRateLimit.Enabled, Is.False);
+        Assert.That(roleConfig.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(230));
+        Assert.That(roleConfig.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota, Is.EqualTo(7122036));
     }
 
     [Test]
@@ -92,9 +97,11 @@ public class GameServerConfigTests : GameServerTest
             MaximumAssetSafetyLevelForTrustedUsers = 2,
         };
 
-        config.TestMigration();
+        RolePermissionsConfig roleConfig = new();
 
-        Assert.That(config.NormalUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous | AssetFlags.Modded));
-        Assert.That(config.TrustedUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous));
+        config.TestMigration(roleConfig);
+
+        Assert.That(roleConfig.NormalUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous | AssetFlags.Modded));
+        Assert.That(roleConfig.TrustedUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous));
     }
 }

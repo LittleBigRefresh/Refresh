@@ -10,7 +10,7 @@ public class UserRoleTests : GameServerTest
     public void EnsureUsersUseCorrectRolePerms()
     {
         using TestContext context = this.GetServer();
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         
         config.NormalUserPermissions.UserFilesizeQuota = 67;
         config.NormalUserPermissions.ReadOnlyMode = true;
