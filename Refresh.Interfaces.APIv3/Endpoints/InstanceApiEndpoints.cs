@@ -54,6 +54,7 @@ public class InstanceApiEndpoints : EndpointGroup
     public ApiResponse<ApiInstanceResponse> GetInstanceInformation(RequestContext context,
         GameServerConfig gameConfig,
         RolePermissionsConfig permConfig,
+        AuthenticationConfig authConfig,
         RichPresenceConfig richConfig,
         IntegrationConfig integrationConfig,
         ContactInfoConfig contactInfoConfig,
@@ -63,7 +64,7 @@ public class InstanceApiEndpoints : EndpointGroup
         {
             InstanceName = gameConfig.InstanceName,
             InstanceDescription = gameConfig.InstanceDescription,
-            RegistrationEnabled = gameConfig.RegistrationEnabled,
+            RegistrationEnabled = authConfig.RegistrationEnabled,
             SoftwareName = "Refresh",
             SoftwareVersion = VersionInformation.Version,
             SoftwareSourceUrl = "https://github.com/LittleBigRefresh/Refresh",

@@ -49,9 +49,10 @@ public class AuthenticationApiEndpoints : EndpointGroup
     [ApiV3Endpoint("login", HttpMethods.Post), Authentication(false), AllowDuringMaintenance]
     [DocRequestBody(typeof(ApiAuthenticationRequest))]
     [EndpointRateLimit(EndpointBucketId.ApiLogin)]
-    public ApiResponse<IApiAuthenticationResponse> Authenticate(RequestContext context, GameDatabaseContext database, ApiAuthenticationRequest body, GameServerConfig config)
+    public ApiResponse<IApiAuthenticationResponse> Authenticate(RequestContext context, GameDatabaseContext database, ApiAuthenticationRequest body, GameServerConfig config,
+        AuthenticationConfig authConfig)
     {
-        if (!config.PermitWebLogin || !config.PermitAllLogins)
+        if (!authConfig.PermitWebLogin || !authConfig.PermitAllLogins)
         {
             return new ApiAuthenticationError(
                 "The server is not allowing website logins right now.");
@@ -323,10 +324,11 @@ public class AuthenticationApiEndpoints : EndpointGroup
         GameDatabaseContext database,
         ApiRegisterRequest body,
         GameServerConfig config,
+        AuthenticationConfig authConfig,
         IntegrationConfig integrationConfig,
         SmtpService smtpService)
     {
-        if (!config.RegistrationEnabled)
+        if (!authConfig.RegistrationEnabled)
             return new ApiAuthenticationError("Registration is not enabled on this server. Check back later.");
             
         if (body.PasswordSha512.Length != 128 || !CommonPatterns.Sha512Regex().IsMatch(body.PasswordSha512))
@@ -352,13 +354,13 @@ public class AuthenticationApiEndpoints : EndpointGroup
         {
             return new ApiAuthenticationError(
                 "The account could not be registered because username or email was already taken. " +
-                (config.RequireGameLoginToRegister ? "If you have already registered, try signing in via the game to activate your account." : ""));
+                (authConfig.RequireGameLoginToRegister ? "If you have already registered, try signing in via the game to activate your account." : ""));
         }
 
         string? passwordBcrypt = BC.HashPassword(body.PasswordSha512, WorkFactor);
         if (passwordBcrypt == null) return new ApiInternalError("Could not BCrypt the given password.");
 
-        if (config.RequireGameLoginToRegister)
+        if (authConfig.RequireGameLoginToRegister)
         {
             database.AddRegistrationToQueue(body.Username, body.EmailAddress, passwordBcrypt);
             return new ApiAuthenticationError(

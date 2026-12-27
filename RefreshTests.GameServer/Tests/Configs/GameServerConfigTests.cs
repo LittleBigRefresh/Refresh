@@ -104,4 +104,50 @@ public class GameServerConfigTests : GameServerTest
         Assert.That(roleConfig.NormalUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous | AssetFlags.Modded));
         Assert.That(roleConfig.TrustedUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous));
     }
+
+    [Test]
+    [TestCase(30)]
+    [TestCase(26)]
+    public void MigratesAuthSettings(int fromVersion)
+    {
+        TestGameServerConfig config = new()
+        {
+            Version = fromVersion,
+            PermitPsnLogin = false,
+            PermitRpcnLogin = false,
+            PermitWebLogin = false,
+            PermitAllLogins = false,
+
+            EnforcePatchwork = false,
+            RequiredPatchworkMajorVersion = 2,
+            RequiredPatchworkMinorVersion = 67,
+            AllowJoinKeylessPatchwork = fromVersion >= 30, // false by default, so don't set if version is too low
+
+            AllowUsersToUseIpAuthentication = true,
+            UseTicketVerification = false,
+            RegistrationEnabled = false,
+            RequireGameLoginToRegister = true,
+            PrintAuthenticationData = true,
+        };
+
+        AuthenticationConfig authConfig = new();
+
+        config.TestMigration(authConfig: authConfig);
+
+        Assert.That(authConfig.PermitPsnLogin, Is.False);
+        Assert.That(authConfig.PermitRpcnLogin, Is.False);
+        Assert.That(authConfig.PermitWebLogin, Is.False);
+        Assert.That(authConfig.PermitAllLogins, Is.False);
+
+        Assert.That(authConfig.Patchwork.EnforcePatchwork, Is.False);
+        Assert.That(authConfig.Patchwork.RequiredMajorVersion, Is.EqualTo(2));
+        Assert.That(authConfig.Patchwork.RequiredMinorVersion, Is.EqualTo(67));
+        Assert.That(authConfig.Patchwork.AllowJoinKeylessPatchwork, Is.EqualTo(fromVersion >= 30));
+
+        Assert.That(authConfig.AllowUsersToUseIpAuthentication, Is.True);
+        Assert.That(authConfig.UseTicketVerification, Is.False);
+        Assert.That(authConfig.RegistrationEnabled, Is.False);
+        Assert.That(authConfig.RequireGameLoginToRegister, Is.True);
+        Assert.That(authConfig.PrintAuthenticationData, Is.True);
+    }
 }

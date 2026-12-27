@@ -18,7 +18,7 @@ public class GameServerConfig : Config
 
     protected override void MigrateUsingOtherConfigs(int oldVer, dynamic oldConfig, IEnumerable<Config> otherConfigs)
     {
-        // In version 32, role permissions were moved to their own config file
+        // In version 32, role permissions and authentication settings were moved to their own config files
         if (oldVer < 32)
         {
             RolePermissionsConfig rolePermConfig = (RolePermissionsConfig)otherConfigs.First(c => c is RolePermissionsConfig);
@@ -131,48 +131,69 @@ public class GameServerConfig : Config
                     rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.LevelQuota;
                 }
             }
+
+            AuthenticationConfig authConfig = (AuthenticationConfig)otherConfigs.First(c => c is AuthenticationConfig);
+
+            // In version 30, AllowJoinKeylessPatchwork was added.
+            if (oldVer >= 30)
+            {
+                authConfig.Patchwork.AllowJoinKeylessPatchwork = oldConfig.AllowJoinKeylessPatchwork;
+            }
+
+            // In version 26, PrintAuthenticationData was added.
+            if (oldVer >= 26)
+            {
+                authConfig.PrintAuthenticationData = oldConfig.PrintAuthenticationData;
+            }
+
+            // In version 24, EnforcePatchwork, RequiredPatchworkMajorVersion, and RequiredPatchworkMinorVersion were added.
+            if (oldVer >= 24)
+            {
+                authConfig.Patchwork.EnforcePatchwork = oldConfig.EnforcePatchwork;
+                authConfig.Patchwork.RequiredMajorVersion = oldConfig.RequiredPatchworkMajorVersion;
+                authConfig.Patchwork.RequiredMinorVersion = oldConfig.RequiredPatchworkMinorVersion;
+            }
+
+            // In version 23, PermitWebLogin and PermitAllLogins were added.
+            if (oldVer >= 23)
+            {
+                authConfig.PermitWebLogin = oldConfig.PermitWebLogin;
+                authConfig.PermitAllLogins = oldConfig.PermitAllLogins;
+            }
+
+            // In version 21, PermitPsnLogin and PermitRpcnLogin were added.
+            if (oldVer >= 21)
+            {
+                authConfig.PermitPsnLogin = oldConfig.PermitPsnLogin;
+                authConfig.PermitRpcnLogin = oldConfig.PermitRpcnLogin;
+            }
+
+            // In version 7, RequireGameLoginToRegister was added.
+            if (oldVer >= 7)
+            {
+                authConfig.RequireGameLoginToRegister = oldConfig.RequireGameLoginToRegister;
+            }
+
+            // In version 4, RegistrationEnabled was added.
+            if (oldVer >= 4)
+            {
+                authConfig.RegistrationEnabled = oldConfig.RegistrationEnabled;
+            }
+
+            // In version 3, AllowUsersToUseIpAuthentication and UseTicketVerification were added.
+            if (oldVer >= 3)
+            {
+                authConfig.AllowUsersToUseIpAuthentication = oldConfig.AllowUsersToUseIpAuthentication;
+                authConfig.UseTicketVerification = oldConfig.UseTicketVerification;
+            }
         }
     }
 
     public string LicenseText { get; set; } = "Welcome to Refresh!";
 
-    public bool AllowUsersToUseIpAuthentication { get; set; } = false;
-    public bool PermitPsnLogin { get; set; } = true;
-    public bool PermitRpcnLogin { get; set; } = true;
-    public bool PermitWebLogin { get; set; } = true;
-    /// <summary>
-    /// Secondary safety switch incase the PSN and RPCN toggles somehow fail.
-    /// </summary>
-    public bool PermitAllLogins { get; set; } = true;
-
-    /// <summary>
-    /// Should all game logins be required to use Patchwork?
-    /// </summary>
-    public bool EnforcePatchwork { get; set; } = true;
-
-    /// <summary>
-    /// The minimum required major version of Patchwork on the client to be able to connect.
-    /// </summary>
-    public int RequiredPatchworkMajorVersion { get; set; } = 1;
-
-    /// <summary>
-    /// The minimum required minor version of Patchwork on the client to be able to connect.
-    /// </summary>
-    public int RequiredPatchworkMinorVersion { get; set; } = 0;
-
-    /// <summary>
-    /// Whether to accept Patchwork clients whose User-Agent carries the " NK" (no join key) marker,
-    /// which Patchwork appends when lobby passwords are disabled (e.g. "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)").
-    /// When false, those clients fail the Patchwork version check, preserving the previous behaviour.
-    /// </summary>
-    public bool AllowJoinKeylessPatchwork { get; set; } = false;
-
-    public bool UseTicketVerification { get; set; } = true;
-    public bool RegistrationEnabled { get; set; } = true;
     public string InstanceName { get; set; } = "Refresh";
     public string InstanceDescription { get; set; } = "A server running Refresh!";
     public bool MaintenanceMode { get; set; } = false;
-    public bool RequireGameLoginToRegister { get; set; } = false;
     /// <summary>
     /// Whether to use deflate compression for responses.
     /// If this is disabled, large enough responses will cause LBP to overflow its read buffer and eventually corrupt its own memory to the point of crashing.
@@ -189,11 +210,6 @@ public class GameServerConfig : Config
     /// Whether to print the room state whenever a `FindBestRoom` match returns no results
     /// </summary>
     public bool PrintRoomStateWhenNoFoundRooms { get; set; } = true;
-
-    /// <summary>
-    /// Whether to unconditionally print data like token, token owner, remote IP, request URI etc during authentication outside of exceptions
-    /// </summary>
-    public bool PrintAuthenticationData { get; set; } = false;
 
     public string[] Sha1DigestKeys = ["CustomServerDigest"];
     public string[] HmacDigestKeys = ["CustomServerDigest"];

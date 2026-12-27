@@ -5,9 +5,9 @@ namespace RefreshTests.GameServer.GameServer.Configuration;
 
 public class TestGameServerConfig : GameServerConfig
 {
-    public void TestMigration(RolePermissionsConfig rolePermsConfig)
+    public void TestMigration(RolePermissionsConfig? rolePermsConfig = null, AuthenticationConfig? authConfig = null)
     {
-        this.MigrateUsingOtherConfigs(this.Version, this, [rolePermsConfig]);
+        this.MigrateUsingOtherConfigs(this.Version, this, [rolePermsConfig ?? new RolePermissionsConfig(), authConfig ?? new AuthenticationConfig()]);
     }
 
     // Various attributes to migrate from
@@ -28,4 +28,20 @@ public class TestGameServerConfig : GameServerConfig
 
     public RolePermissions NormalUserPermissions = new();
     public RolePermissions TrustedUserPermissions = new();
+
+    public bool PermitPsnLogin { get; set; } = true;
+    public bool PermitRpcnLogin { get; set; } = true;
+    public bool PermitWebLogin { get; set; } = true;
+    public bool PermitAllLogins { get; set; } = true;
+
+    public bool EnforcePatchwork { get; set; } = new();
+    public int RequiredPatchworkMajorVersion { get; set; } = new();
+    public int RequiredPatchworkMinorVersion { get; set; } = new();
+    public bool AllowJoinKeylessPatchwork { get; set; } = new();
+    public bool AllowUsersToUseIpAuthentication { get; set; } = false;
+    public bool UseTicketVerification { get; set; } = true;
+
+    public bool RegistrationEnabled { get; set; } = true;
+    public bool RequireGameLoginToRegister { get; set; } = false;
+    public bool PrintAuthenticationData { get; set; } = false;
 }

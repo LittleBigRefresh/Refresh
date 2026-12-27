@@ -94,7 +94,7 @@ public class RefreshGameServer : RefreshServer
 
             this.WorkerManager?.Stop();
             
-            authProvider ??= new GameAuthenticationProvider(this._configStore.GameServer, this.Logger);
+            authProvider ??= new GameAuthenticationProvider(this._configStore.GameServer, this._configStore.Authentication, this.Logger);
 
             this.InjectBaseServices(provider, authProvider, this._dataStore);
         });
