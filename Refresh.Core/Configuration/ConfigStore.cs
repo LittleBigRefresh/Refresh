@@ -6,17 +6,17 @@ namespace Refresh.Core.Configuration;
 
 public class ConfigStore
 {
-    public GameServerConfig GameServer { get; }
-    public DatabaseConfig Database { get; }
+    public GameServerConfig GameServer { get; internal set; }
+    public DatabaseConfig Database { get; internal set; }
     
-    public ContactInfoConfig ContactInfo { get; }
-    public IntegrationConfig Integration { get; }
-    public RichPresenceConfig RichPresence { get; }
+    public ContactInfoConfig ContactInfo { get; internal set; }
+    public IntegrationConfig Integration { get; internal set; }
+    public RichPresenceConfig RichPresence { get; internal set; }
 
-    public DryArchiveConfig DryArchive { get; }
-    public EndpointRateLimitConfig EndpointRateLimits { get; }
-    public RolePermissionsConfig RolePermissions { get; }
-    public AuthenticationConfig Authentication { get; }
+    public DryArchiveConfig DryArchive { get; internal set; }
+    public EndpointRateLimitConfig EndpointRateLimits { get; internal set; }
+    public RolePermissionsConfig RolePermissions { get; internal set; }
+    public AuthenticationConfig Authentication { get; internal set; }
 
     private static readonly Lock ConfigLock = new();
     public ConfigStore(Logger logger)

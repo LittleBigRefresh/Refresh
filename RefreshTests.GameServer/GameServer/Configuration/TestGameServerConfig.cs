@@ -1,3 +1,5 @@
+using Bunkum.Core.Configuration;
+using NotEnoughLogs;
 using Refresh.Core.Configuration;
 using Refresh.Database.Models.Assets;
 
@@ -5,9 +7,29 @@ namespace RefreshTests.GameServer.GameServer.Configuration;
 
 public class TestGameServerConfig : GameServerConfig
 {
-    public void TestMigration(RolePermissionsConfig? rolePermsConfig = null, AuthenticationConfig? authConfig = null)
+    public ConfigStore TestMigration(Logger logger, string rootDirectory)
     {
-        this.MigrateUsingOtherConfigs(this.Version, this, [rolePermsConfig ?? new RolePermissionsConfig(), authConfig ?? new AuthenticationConfig()]);
+        // Ensure root directory is created
+        Directory.CreateDirectory(rootDirectory);
+
+        string rolePermsPath = Path.Combine(rootDirectory, "userRolePermissions.json");
+        string authPath = Path.Combine(rootDirectory, "authentication.json");
+
+        // Need to use LoadFromJsonFile() on both new configs, because GameServerConfig.MigrateUsingOtherConfigs()
+        // calls SaveToJsonFile() on them, which throws if Filename is not set, but Filename's setter is private.
+        RolePermissionsConfig rolePermsConfig = Config.LoadFromJsonFile<RolePermissionsConfig>(rolePermsPath, logger);
+        AuthenticationConfig authConfig = Config.LoadFromJsonFile<AuthenticationConfig>(authPath, logger);
+
+        this.MigrateUsingOtherConfigs(this.Version, this, [rolePermsConfig, authConfig]);
+
+        // TODO since we already have to write the two new configs to filesystem, maybe we should also write the main config after migration
+
+        return new ConfigStore()
+        {
+            GameServer = this,
+            RolePermissions = rolePermsConfig,
+            Authentication = authConfig,
+        };
     }
 
     // Various attributes to migrate from
@@ -34,10 +56,10 @@ public class TestGameServerConfig : GameServerConfig
     public bool PermitWebLogin { get; set; } = true;
     public bool PermitAllLogins { get; set; } = true;
 
-    public bool EnforcePatchwork { get; set; } = new();
-    public int RequiredPatchworkMajorVersion { get; set; } = new();
-    public int RequiredPatchworkMinorVersion { get; set; } = new();
-    public bool AllowJoinKeylessPatchwork { get; set; } = new();
+    public bool EnforcePatchwork { get; set; } = true;
+    public int RequiredPatchworkMajorVersion { get; set; } = 1;
+    public int RequiredPatchworkMinorVersion { get; set; } = 0;
+    public bool AllowJoinKeylessPatchwork { get; set; } = false;
     public bool AllowUsersToUseIpAuthentication { get; set; } = false;
     public bool UseTicketVerification { get; set; } = true;
 

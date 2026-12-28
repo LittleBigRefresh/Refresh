@@ -1,3 +1,5 @@
+using Bunkum.Core;
+using NotEnoughLogs;
 using Refresh.Core.Configuration;
 using Refresh.Database.Models.Assets;
 using RefreshTests.GameServer.GameServer.Configuration;
@@ -6,9 +8,23 @@ namespace RefreshTests.GameServer.Tests.Configs;
 
 public class GameServerConfigTests : GameServerTest
 {
+    private readonly Logger _logger;
+    private readonly string _rootDirectory;
+
+    public GameServerConfigTests()
+    {
+        using Logger logger = GameServerTest.Logger;
+        this._logger = logger;
+
+        // Ensure test config directory is created
+        this._rootDirectory = Path.Combine(BunkumFileSystem.DataDirectory, $"RefreshTests/{nameof(GameServerConfigTests)}");
+        Directory.CreateDirectory(this._rootDirectory);
+    }
+
     [Test]
     public void MigratesRolePermsFromVersion26()
     {
+        using Logger logger = GameServerTest.Logger;
         TestGameServerConfig config = new()
         {
             Version = 26,
@@ -25,9 +41,7 @@ public class GameServerConfigTests : GameServerTest
             UserFilesizeQuota = 141,
         };
 
-        RolePermissionsConfig roleConfig = new();
-
-        config.TestMigration(roleConfig);
+        RolePermissionsConfig roleConfig = config.TestMigration(logger, Path.Combine(this._rootDirectory, nameof(MigratesRolePermsFromVersion26))).RolePermissions;
 
         Assert.That(roleConfig.NormalUserPermissions.ReadOnlyMode, Is.True);
         Assert.That(roleConfig.TrustedUserPermissions.ReadOnlyMode, Is.False);
@@ -51,6 +65,7 @@ public class GameServerConfigTests : GameServerTest
     [Test]
     public void MigratesEntityUploadRateLimitsFromVersion27()
     {
+        using Logger logger = GameServerTest.Logger;
         TestGameServerConfig config = new()
         {
             Version = 27,
@@ -74,9 +89,7 @@ public class GameServerConfigTests : GameServerTest
             },
         };
 
-        RolePermissionsConfig roleConfig = new();
-
-        config.TestMigration(roleConfig);
+        RolePermissionsConfig roleConfig = config.TestMigration(logger, Path.Combine(this._rootDirectory, nameof(MigratesEntityUploadRateLimitsFromVersion27))).RolePermissions;
 
         Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.Enabled, Is.True);
         Assert.That(roleConfig.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours, Is.EqualTo(1234567));
@@ -90,6 +103,7 @@ public class GameServerConfigTests : GameServerTest
     [Test]
     public void MigratesRolePermsFromVersion17()
     {
+        using Logger logger = GameServerTest.Logger;
         TestGameServerConfig config = new()
         {
             Version = 17,
@@ -97,9 +111,7 @@ public class GameServerConfigTests : GameServerTest
             MaximumAssetSafetyLevelForTrustedUsers = 2,
         };
 
-        RolePermissionsConfig roleConfig = new();
-
-        config.TestMigration(roleConfig);
+        RolePermissionsConfig roleConfig = config.TestMigration(logger, Path.Combine(this._rootDirectory, nameof(MigratesRolePermsFromVersion17))).RolePermissions;
 
         Assert.That(roleConfig.NormalUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous | AssetFlags.Modded));
         Assert.That(roleConfig.TrustedUserPermissions.BlockedAssetFlags.ToAssetFlags(), Is.EqualTo(AssetFlags.Dangerous));
@@ -110,6 +122,7 @@ public class GameServerConfigTests : GameServerTest
     [TestCase(26)]
     public void MigratesAuthSettings(int fromVersion)
     {
+        using Logger logger = GameServerTest.Logger;
         TestGameServerConfig config = new()
         {
             Version = fromVersion,
@@ -130,9 +143,7 @@ public class GameServerConfigTests : GameServerTest
             PrintAuthenticationData = true,
         };
 
-        AuthenticationConfig authConfig = new();
-
-        config.TestMigration(authConfig: authConfig);
+        AuthenticationConfig authConfig = config.TestMigration(logger, Path.Combine(this._rootDirectory, $"{nameof(MigratesAuthSettings)}({fromVersion})")).Authentication;
 
         Assert.That(authConfig.PermitPsnLogin, Is.False);
         Assert.That(authConfig.PermitRpcnLogin, Is.False);
