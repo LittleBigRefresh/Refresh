@@ -200,5 +200,9 @@ public partial class GameDatabaseContext // Challenges
         ); 
     }
 
+    // for some reason, the game endpoint doesn't validate against duplicates
+    public IQueryable<GameChallengeScore> GetChallengeScoresByAssetHash(string hash)
+        => this.GameChallengeScores.Where(s => s.GhostHash == hash);
+
     #endregion
 }

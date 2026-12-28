@@ -371,6 +371,21 @@ public partial class GameDatabaseContext // Users
         if (save) this.SaveChanges();
     }
 
+    public void UpdateUserProfileIcons(GameUser user, string mainIconHash, string vitaIconHash, string betaIconHash, bool save = true)
+    {
+        user.IconHash = mainIconHash;
+        user.VitaIconHash = vitaIconHash;
+        user.BetaIconHash = betaIconHash;
+
+        this.GameUsers.Update(user);
+        if (save) this.SaveChanges();
+    }
+
+    public IQueryable<GameUser> GetUsersByAssetHash(string hash)
+        => this.GameUsers.Where(u => u.IconHash == hash || u.VitaIconHash == hash || u.BetaIconHash == hash
+            || u.YayFaceHash == hash || u.MehFaceHash == hash || u.BooFaceHash == hash
+            || u.Lbp2PlanetsHash == hash || u.Lbp3PlanetsHash == hash || u.VitaPlanetsHash == hash || u.BetaPlanetsHash == hash);
+
     public void UpdatePlanetModdedStatus(GameUser user)
     {
         user.AreLbp2PlanetsModded = this.GetPlanetModdedStatus(user.Lbp2PlanetsHash);
@@ -689,6 +704,18 @@ public partial class GameDatabaseContext // Users
         {
             user.FilesizeQuotaUsage += amount;
         });
+    }
+
+    // TODO move this property to GameUserStatistics
+    public void RecalculateFilesizeQuotaForUser(GameUser user)
+    {
+        int updatedQuota = this.GameAssets
+            .Where(a => a.OriginalUploaderUserId == user.UserId)
+            .Sum(a => a.SizeInBytes);
+        
+        this.GameUsers.Update(user);
+        user.FilesizeQuotaUsage = updatedQuota;
+        this.SaveChanges();
     }
     
     public void SetPrivacySettings(GameUser user, IEditUserPrivacySettings settings) 

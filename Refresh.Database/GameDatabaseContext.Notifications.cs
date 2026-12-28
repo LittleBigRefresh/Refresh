@@ -8,7 +8,7 @@ namespace Refresh.Database;
 
 public partial class GameDatabaseContext // Notifications
 {
-    public void AddNotification(string title, string text, GameUser user, string? icon = null)
+    public void AddNotification(string title, string text, ObjectId userId, string? icon = null)
     {
         icon ??= "bell";
 
@@ -16,7 +16,7 @@ public partial class GameDatabaseContext // Notifications
         {
             Title = title,
             Text = text,
-            UserId = user.UserId,
+            UserId = userId,
             FontAwesomeIcon = icon,
             CreatedAt = this._time.Now,
         };
@@ -25,9 +25,19 @@ public partial class GameDatabaseContext // Notifications
         this.SaveChanges();
     }
 
+    public void AddNotification(string title, string text, GameUser user, string? icon = null)
+    {
+        this.AddNotification(title, text, user.UserId, icon);
+    }
+
+    public void AddErrorNotification(string title, string text, ObjectId userId)
+    {
+        this.AddNotification(title, text, userId, "exclamation-circle");
+    }
+
     public void AddErrorNotification(string title, string text, GameUser user)
     {
-        this.AddNotification(title, text, user, "exclamation-circle");
+        this.AddErrorNotification(title, text, user.UserId);
     }
 
     public void AddPublishFailNotification(string reason, string levelTitle, GameUser user)

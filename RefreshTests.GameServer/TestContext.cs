@@ -168,11 +168,12 @@ public class TestContext : IDisposable
         return level;
     }
 
-    public GameLevel CreateLevelWithRootResource(GameUser author, string rootResource, TokenGame gameVersion = TokenGame.LittleBigPlanet1)
+    public GameLevel CreateLevelWithRootResource(GameUser author, string rootResource, TokenGame gameVersion = TokenGame.LittleBigPlanet1, string iconHash = "g18451")
     {
         GameLevelRequest levelRequest = new()
         {
             RootResource = rootResource,
+            IconHash = iconHash,
         };
 
         GameLevel level = this.Database.AddLevel(levelRequest, gameVersion, author);
@@ -237,11 +238,12 @@ public class TestContext : IDisposable
         return submittedScore;
     }
 
-    public GamePlaylist CreatePlaylist(GameUser author, string? title = null)
+    public GamePlaylist CreatePlaylist(GameUser author, string? title = null, string? iconHash = "0")
     {
         ApiPlaylistCreationRequest playlist = new()
         {
-            Name = title
+            Name = title,
+            Icon = iconHash,
         };
 
         return this.Database.CreatePlaylist(author, playlist);
