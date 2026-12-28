@@ -67,8 +67,7 @@ public class GtfDecoder : ImageDecoder
                 {
                     for (int x = 0; x < pixels.Width; x++)
                     {
-                        TPixel pixel = new();
-                        pixel.FromRgba32(Unsafe.BitCast<ColorRgba32, Rgba32>(colors[y * header.Width + x]));
+                        TPixel pixel = TPixel.FromRgba32(Unsafe.BitCast<ColorRgba32, Rgba32>(colors[y * header.Width + x]));
                         row[x] = pixel;
                     }
                 }
@@ -86,8 +85,7 @@ public class GtfDecoder : ImageDecoder
                     switch (header.PixelFormat)
                     {
 
-                        case GtfPixelFormat.B8:
-                            pixel.FromRgba32(new Rgba32(0, 0, reader.ReadByte(), 255));
+                        case GtfPixelFormat.B8: TPixel.FromRgba32(new Rgba32(0, 0, reader.ReadByte(), 255));
                             break;
                         case GtfPixelFormat.A1R5G5B5: {
                             ushort packed = reader.ReadUInt16();
@@ -95,7 +93,7 @@ public class GtfDecoder : ImageDecoder
                             byte r = ShiftLeftShiftingInLsb((byte)((packed & 0b0111110000000000) >> 10), 3);
                             byte g = ShiftLeftShiftingInLsb((byte)((packed & 0b0000001111100000) >> 5), 3);
                             byte b = ShiftLeftShiftingInLsb((byte)(packed & 0b0000000000011111), 3);
-                            pixel.FromRgba32(new Rgba32(r, g, b, a));
+                            pixel = TPixel.FromRgba32(new Rgba32(r, g, b, a));
                             break;
                         }
                         case GtfPixelFormat.A4R4G4B4: {
@@ -104,7 +102,7 @@ public class GtfDecoder : ImageDecoder
                             byte r = ShiftLeftShiftingInLsb((byte)((packed & 0b0000111100000000) >> 8), 4);
                             byte g = ShiftLeftShiftingInLsb((byte)((packed & 0b0000000011110000) >> 4), 4);
                             byte b = ShiftLeftShiftingInLsb((byte)(packed & 0b0000000000001111), 4);
-                            pixel.FromRgba32(new Rgba32(r, g, b, a));
+                            pixel = TPixel.FromRgba32(new Rgba32(r, g, b, a));
                             break;
                         }
                         case GtfPixelFormat.R5G6B5: {
@@ -112,7 +110,7 @@ public class GtfDecoder : ImageDecoder
                             byte r = ShiftLeftShiftingInLsb((byte)((packed & 0b1111100000000000) >> 11), 3);
                             byte g = ShiftLeftShiftingInLsb((byte)((packed & 0b0000011111100000) >> 5), 2);
                             byte b = ShiftLeftShiftingInLsb((byte)(packed & 0b0000000000011111), 3);
-                            pixel.FromRgba32(new Rgba32(r, g, b, 255));
+                            pixel = TPixel.FromRgba32(new Rgba32(r, g, b, 255));
                             break;
                         }
                         case GtfPixelFormat.A8R8G8B8: {
@@ -120,18 +118,18 @@ public class GtfDecoder : ImageDecoder
                             byte r = reader.ReadByte();
                             byte b = reader.ReadByte();
                             byte g = reader.ReadByte();
-                            pixel.FromRgba32(new Rgba32(r, g, b, a));
+                            pixel = TPixel.FromRgba32(new Rgba32(r, g, b, a));
                             break;
                         }
                         case GtfPixelFormat.G8B8:
-                            pixel.FromRgba32(new Rgba32(0, reader.ReadByte(), reader.ReadByte(), 255)); 
+                            pixel = TPixel.FromRgba32(new Rgba32(0, reader.ReadByte(), reader.ReadByte(), 255)); 
                             break;
                         case GtfPixelFormat.R6G5B5: {
                             ushort packed = reader.ReadUInt16();
                             byte r = ShiftLeftShiftingInLsb((byte)((packed & 0b1111110000000000) >> 10), 2);
                             byte g = ShiftLeftShiftingInLsb((byte)((packed & 0b0000001111100000) >> 5), 3);
                             byte b = ShiftLeftShiftingInLsb((byte)(packed & 0b0000000000011111), 3);
-                            pixel.FromRgba32(new Rgba32(r, g, b, 255));
+                            pixel = TPixel.FromRgba32(new Rgba32(r, g, b, 255));
                             break;
                         }
                         case GtfPixelFormat.R5G5B5A1: {
@@ -140,7 +138,7 @@ public class GtfDecoder : ImageDecoder
                             byte g = ShiftLeftShiftingInLsb((byte)((packed & 0b0000011111000000) >> 6), 3);
                             byte b = ShiftLeftShiftingInLsb((byte)((packed & 0b0000000000111110) >> 1), 3);
                             byte a = ShiftLeftShiftingInLsb((byte)(packed & 0b0000000000000001), 7);
-                            pixel.FromRgba32(new Rgba32(r, g, b, a));
+                            pixel = TPixel.FromRgba32(new Rgba32(r, g, b, a));
                             break;
                         }
                         default:
@@ -186,7 +184,6 @@ public class GtfDecoder : ImageDecoder
         if(!Enum.IsDefined(header.PixelFormat)) ThrowInvalidImageContentException();
 
         return new ImageInfo(
-            new PixelTypeInfo(header.PixelFormat.BitsPerPixel()),
             new Size(header.Width, header.Height),
             new ImageMetadata
             {

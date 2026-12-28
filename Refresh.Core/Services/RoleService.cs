@@ -37,6 +37,7 @@ public class RoleService : Service
         if (user == null) return null; // Let AuthenticationProvider handle 401
         
         // if the user's role is lower than the minimum role for this endpoint, then return unauthorized
+        // by default, Restricted and Banned will be rejected by this since the default role is User.
         if (user.Role < minimumRole)
         {
             return Unauthorized;

@@ -1,13 +1,20 @@
 using System.Reflection;
+using System.Net;
+using System.Text;
+using System.Security.Cryptography;
 using Refresh.Common.Helpers;
+using Refresh.Core.Configuration;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
+using Refresh.Database.Models;
 using Refresh.Database.Models.Users;
 using RefreshTests.GameServer.Extensions;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Photos;
 using Refresh.Database.Models.Reports;
 using Refresh.Interfaces.Game.Types.Report;
+using Refresh.Database.Models.Relations;
+using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 
 namespace RefreshTests.GameServer.Tests.Reporting;
 
@@ -29,14 +36,14 @@ public class ReportingEndpointsTests : GameServerTest
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
 
-        GameReport report = new()
+        SerializedGriefReport report = new()
         {
-            InfoBubble = new InfoBubble[]
+            InfoBubble = new SerializedReportInfoBubble[]
                 {},
             Type = GriefReportType.TermsOfService,
-            Marqee = new Marqee
+            Marqee = new SerializedReportMarqee
             {
-                Rect = new Rect
+                Rect = new SerializedReportRect
                 {
                     Top = 10,
                     Left = 10,
@@ -51,12 +58,12 @@ public class ReportingEndpointsTests : GameServerTest
             Description = "This is a description, sent by LBP3",
             GriefStateHash = null,
             JpegHash = TEST_ASSET_HASH,
-            Players = new Player[]
+            Players = new SerializedReportPlayer[]
             {
                 new()
                 {
                     Username = user.Username,
-                    Rectangle = new Rect
+                    Rectangle = new SerializedReportRect
                     {
                         Top = 10,
                         Left = 10,
@@ -67,9 +74,9 @@ public class ReportingEndpointsTests : GameServerTest
                     IngameNow = true,
                     PlayerNumber = 0,
                     Text = "Some text",
-                    ScreenRect = new ScreenRect
+                    ScreenRect = new SerializedReportScreenRect
                     {
-                        Rect = new Rect
+                        Rect = new SerializedReportRect
                         {
                             Top = 10,
                             Left = 10,
@@ -79,7 +86,7 @@ public class ReportingEndpointsTests : GameServerTest
                     },
                 },
             },
-            ScreenElements = new ScreenElements(),
+            ScreenElements = new SerializedReportScreenElements(),
         };
         
         HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
@@ -87,10 +94,10 @@ public class ReportingEndpointsTests : GameServerTest
 
         context.Database.Refresh();
 
-        DatabaseList<GriefReport> reports = context.Database.GetReportsByReporter(user, 10, 0);
+        DatabaseList<GameGriefReport> reports = context.Database.GetReportsByReporter(user, 10, 0);
         Assert.That(reports.TotalItems, Is.EqualTo(1));
     
-        GriefReport createdReport = reports.Items.First();
+        GameGriefReport createdReport = reports.Items.First();
         Assert.That(createdReport.Level?.LevelId, Is.EqualTo(level.LevelId));
         Assert.That(createdReport.Type, Is.EqualTo(GriefReportType.TermsOfService));
         Assert.That(createdReport.Description, Is.EqualTo("This is a description, sent by LBP3"));
@@ -111,7 +118,7 @@ public class ReportingEndpointsTests : GameServerTest
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
 
-        GameReport report = new()
+        SerializedGriefReport report = new()
         {
             LevelId = int.MaxValue,
             JpegHash = TEST_ASSET_HASH,
@@ -122,7 +129,7 @@ public class ReportingEndpointsTests : GameServerTest
         
         context.Database.Refresh();
 
-        DatabaseList<GriefReport> reports = context.Database.GetReportsByReporter(user, 10, 0);
+        DatabaseList<GameGriefReport> reports = context.Database.GetReportsByReporter(user, 10, 0);
         Assert.That(reports.TotalItems, Is.EqualTo(1));
         
         Assert.That(reports.Items.First().Level, Is.Null);
@@ -142,36 +149,36 @@ public class ReportingEndpointsTests : GameServerTest
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
         
-        GameReport report = new()
+        SerializedGriefReport report = new()
         {
             LevelId = 0,
             JpegHash = TEST_ASSET_HASH,
-            Players = new Player[]
+            Players = new SerializedReportPlayer[]
             {
                 new()
                 {
                     Username = "hee",
-                    Rectangle = new Rect(),
+                    Rectangle = new SerializedReportRect(),
                 },
                 new()
                 {
                     Username = "hawk",
-                    Rectangle = new Rect(),
+                    Rectangle = new SerializedReportRect(),
                 },
                 new()
                 {
                     Username = "2uh",
-                    Rectangle = new Rect(),
+                    Rectangle = new SerializedReportRect(),
                 },
                 new()
                 {
                     Username = "burger",
-                    Rectangle = new Rect(),
+                    Rectangle = new SerializedReportRect(),
                 },
                 new()
                 {
                     Username = "er",
-                    Rectangle = new Rect(),
+                    Rectangle = new SerializedReportRect(),
                 },
             },
         };
@@ -194,38 +201,38 @@ public class ReportingEndpointsTests : GameServerTest
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
         
-        GameReport report = new()
+        SerializedGriefReport report = new()
         {
             LevelId = 0,
             JpegHash = TEST_ASSET_HASH,
-            ScreenElements = new ScreenElements
+            ScreenElements = new SerializedReportScreenElements
             {
-                Player = new Player[]
+                Player = new SerializedReportPlayer[]
                 {
                     new()
                     {
                         Username = "hee",
-                        Rectangle = new Rect(),
+                        Rectangle = new SerializedReportRect(),
                     },
                     new()
                     {
                         Username = "haw",
-                        Rectangle = new Rect(),
+                        Rectangle = new SerializedReportRect(),
                     },
                     new()
                     {
                         Username = "ham",
-                        Rectangle = new Rect(),
+                        Rectangle = new SerializedReportRect(),
                     },
                     new()
                     {
                         Username = "burg",
-                        Rectangle = new Rect(),
+                        Rectangle = new SerializedReportRect(),
                     },
                     new()
                     {
                         Username = "er",
-                        Rectangle = new Rect(),
+                        Rectangle = new SerializedReportRect(),
                     },
                 },
             },
@@ -250,19 +257,20 @@ public class ReportingEndpointsTests : GameServerTest
         GameLevel level = context.CreateLevel(user);
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
         
-        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new GameReport
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new SerializedGriefReport
         {
-            Players = new Player[]
+            Players = new SerializedReportPlayer[]
             {
                 new()
                 {
                     Username = user.Username,
-                    Rectangle = new Rect
+                    Rectangle = new SerializedReportRect
                     {
                         Top = 10,
                         Left = 10,
@@ -305,19 +313,20 @@ public class ReportingEndpointsTests : GameServerTest
         GameLevel level = context.Database.GetStoryLevelById(100000);
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
         
-        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new GameReport
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new SerializedGriefReport
         {
-            Players = new Player[]
+            Players = new SerializedReportPlayer[]
             {
                 new()
                 {
                     Username = user.Username,
-                    Rectangle = new Rect
+                    Rectangle = new SerializedReportRect
                     {
                         Top = 10,
                         Left = 10,
@@ -359,19 +368,20 @@ public class ReportingEndpointsTests : GameServerTest
         user.RedirectGriefReportsToPhotos = true;
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
         
-        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new GameReport
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new SerializedGriefReport
         {
-            Players = new Player[]
+            Players = new SerializedReportPlayer[]
             {
                 new()
                 {
                     Username = user.Username,
-                    Rectangle = new Rect
+                    Rectangle = new SerializedReportRect
                     {
                         Top = 10,
                         Left = 10,
@@ -413,19 +423,20 @@ public class ReportingEndpointsTests : GameServerTest
         user.RedirectGriefReportsToPhotos = true;
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, game, TokenPlatform.PS3, user);
+        if (game == TokenGame.LittleBigPlanetPSP) client.DefaultRequestHeaders.UserAgent.TryParseAdd("LBPPSP CLIENT");
 
         //Upload our """photo"""
         HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
         Assert.That(message.StatusCode, Is.EqualTo(OK));
         
-        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new GameReport
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new SerializedGriefReport
         {
-            Players = new Player[]
+            Players = new SerializedReportPlayer[]
             {
                 new()
                 {
                     Username = user.Username,
-                    Rectangle = new Rect
+                    Rectangle = new SerializedReportRect
                     {
                         Top = 10,
                         Left = 10,
@@ -463,14 +474,14 @@ public class ReportingEndpointsTests : GameServerTest
 
         using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.Website, TokenPlatform.PS3, user);
 
-        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new GameReport
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(new SerializedGriefReport
         {
-            Players = new Player[]
+            Players = new SerializedReportPlayer[]
             {
                 new()
                 {
                     Username = user.Username,
-                    Rectangle = new Rect
+                    Rectangle = new SerializedReportRect
                     {
                         Top = 10,
                         Left = 10,
@@ -481,5 +492,217 @@ public class ReportingEndpointsTests : GameServerTest
             },
         }.AsXML())).Result;
         Assert.That(response.StatusCode, Is.EqualTo(BadRequest));
+    }
+
+    [Test]
+    [TestCase(-200, -170, -50, -1)] // negatives
+    [TestCase(0, 1, 2, 3)] // what the game normally sends
+    [TestCase(1, 2, 4, 8)] // too large
+    [TestCase(1, 2, 2, 4)] // conflicting
+    public void DontKeepOriginalPlayerNumbersOnReport(int playerNum1, int playerNum2, int playerNum3, int playerNum4)
+    {
+        using TestContext context = this.GetServer();
+        GameUser player1 = context.CreateUser();
+        GameUser player2 = context.CreateUser();
+        GameUser player3 = context.CreateUser();
+        GameUser player4 = context.CreateUser();
+        GameLevel level = context.CreateLevel(player1);
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, player1);
+        
+        //Upload our """photo"""
+        HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(OK));
+        
+        SerializedGriefReport report = context.CreateGriefReport(TEST_ASSET_HASH, level, [
+            context.CreateGriefReportPlayer(player1.Username, playerNum1),
+            context.CreateGriefReportPlayer(player2.Username, playerNum2),
+            context.CreateGriefReportPlayer(player3.Username, playerNum3),
+            context.CreateGriefReportPlayer(player4.Username, playerNum4),
+        ]);
+        
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(OK));
+
+        context.Database.Refresh();
+
+        DatabaseList<GameGriefReport> reports = context.Database.GetReportsByReporter(player1, 10, 0);
+        Assert.That(reports.TotalItems, Is.EqualTo(1));
+    
+        GameGriefReport createdReport = reports.Items.First();
+        Assert.That(createdReport.Players.Count, Is.EqualTo(4));
+
+        ReportPlayerRelation? relation1 = createdReport.Players.FirstOrDefault(p => p.UserId == player1.UserId);
+        Assert.That(relation1, Is.Not.Null);
+        Assert.That(relation1.Username, Is.EqualTo(player1.Username)); // username still matches aswell
+        Assert.That(relation1.PlayerNumber, Is.EqualTo(1)); // was corrected
+
+        ReportPlayerRelation? relation2 = createdReport.Players.FirstOrDefault(p => p.UserId == player2.UserId);
+        Assert.That(relation2, Is.Not.Null);
+        Assert.That(relation2.Username, Is.EqualTo(player2.Username)); // username still matches aswell
+        Assert.That(relation2.PlayerNumber, Is.EqualTo(2)); // was corrected
+
+        ReportPlayerRelation? relation3 = createdReport.Players.FirstOrDefault(p => p.UserId == player3.UserId);
+        Assert.That(relation3, Is.Not.Null);
+        Assert.That(relation3.Username, Is.EqualTo(player3.Username)); // username still matches aswell
+        Assert.That(relation3.PlayerNumber, Is.EqualTo(3)); // was corrected
+
+        ReportPlayerRelation? relation4 = createdReport.Players.FirstOrDefault(p => p.UserId == player4.UserId);
+        Assert.That(relation4, Is.Not.Null);
+        Assert.That(relation4.Username, Is.EqualTo(player4.Username)); // username still matches aswell
+        Assert.That(relation4.PlayerNumber, Is.EqualTo(4)); // was corrected
+    }
+
+    [Test]
+    public void UploadReportWithUnknownUsers()
+    {
+        using TestContext context = this.GetServer();
+        GameUser existentUser = context.CreateUser("negative");
+        GameLevel level = context.CreateLevel(existentUser);
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanet1, TokenPlatform.PS3, existentUser);
+        
+        //Upload our """photo"""
+        HttpResponseMessage message = client.PostAsync($"/lbp/upload/{TEST_ASSET_HASH}", new ReadOnlyMemoryContent(TestAsset)).Result;
+        Assert.That(message.StatusCode, Is.EqualTo(OK));
+
+        SerializedGriefReport report = context.CreateGriefReport(TEST_ASSET_HASH, level, [
+            context.CreateGriefReportPlayer(existentUser.Username, 0),
+            context.CreateGriefReportPlayer("fromBacon", 1),
+            context.CreateGriefReportPlayer("localGuest", 2),
+            context.CreateGriefReportPlayer("Xx_Marcell_Davis_xX", 3),
+        ]);
+        
+        HttpResponseMessage response = client.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result;
+        Assert.That(response.StatusCode, Is.EqualTo(OK));
+
+        context.Database.Refresh();
+
+        DatabaseList<GameGriefReport> reports = context.Database.GetReportsByReporter(existentUser, 10, 0);
+        Assert.That(reports.TotalItems, Is.EqualTo(1));
+    
+        GameGriefReport createdReport = reports.Items.First();
+        Assert.That(createdReport.Players.Count, Is.EqualTo(4));
+
+        // relation exists with correct number, username, and the correct user ID (and included user)
+        ReportPlayerRelation? relation1 = createdReport.Players.FirstOrDefault(p => p.Username == existentUser.Username);
+        Assert.That(relation1, Is.Not.Null);
+        Assert.That(relation1.PlayerNumber, Is.EqualTo(1));
+        Assert.That(relation1.UserId, Is.EqualTo(existentUser.UserId));
+        Assert.That(relation1.User, Is.Not.Null);
+
+        // relation exists with correct number and username, but no user ID (and no included user)
+        ReportPlayerRelation? relation2 = createdReport.Players.FirstOrDefault(p => p.Username == "fromBacon");
+        Assert.That(relation2, Is.Not.Null);
+        Assert.That(relation2.PlayerNumber, Is.EqualTo(2));
+        Assert.That(relation2.UserId, Is.Null);
+        Assert.That(relation2.User, Is.Null);
+
+        // relation exists with correct number and username, but no user ID (and no included user)
+        ReportPlayerRelation? relation3 = createdReport.Players.FirstOrDefault(p => p.Username == "localGuest");
+        Assert.That(relation3, Is.Not.Null);
+        Assert.That(relation3.PlayerNumber, Is.EqualTo(3));
+        Assert.That(relation3.UserId, Is.Null);
+        Assert.That(relation3.User, Is.Null);
+
+        // relation exists with correct number and username, but no user ID (and no included user)
+        ReportPlayerRelation? relation4 = createdReport.Players.FirstOrDefault(p => p.Username == "Xx_Marcell_Davis_xX");
+        Assert.That(relation4, Is.Not.Null);
+        Assert.That(relation4.PlayerNumber, Is.EqualTo(4));
+        Assert.That(relation4.UserId, Is.Null);
+        Assert.That(relation4.User, Is.Null);
+    }
+
+    // Make sure that reports converted to GamePhotos are also limited by the temporary photo limit
+    [Test]
+    [TestCase(4, 4, 1)]
+    public void ReportPhotoRedirectionsGetRateLimitedTemporarily(int photoQuota, int uploadAttemptsAfterExceeding, int timeSpanHours)
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser("thepublisher");
+        GameLevel level = context.CreateLevel(user);
+
+        // Prepare config and user
+        context.Database.UpdateUserData(user, new ApiUpdateUserRequest
+        {
+            RedirectGriefReportsToPhotos = true
+        });
+
+        GameServerConfig config = context.Server.Value.GameServerConfig;
+        EntityUploadRateLimitProperties uploadConfig = new()
+        {
+            Enabled = true,
+            UploadQuota = photoQuota,
+            TimeSpanHours = timeSpanHours,
+        };
+        config.NormalUserPermissions.PhotoUploadRateLimit = uploadConfig;
+
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Game, user);
+        int publishAttempts = 0;
+
+        // Not blocked yet
+        Assert.That(context.Database.GetUploadRateLimit(user, GameDatabaseEntity.Photo), Is.Null);
+        Assert.That(context.Database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadConfig.UploadQuota), Is.Null);
+
+        // Fill up half of quota
+        publishAttempts += SpamUploadUniqueReports(context, uploadConfig.UploadQuota / 2, client, publishAttempts, level);
+        context.Database.Refresh();
+
+        // There is rate-limit data in DB, but the rate-limit hasn't been triggered yet
+        EntityUploadRateLimit? uploadLimit = context.Database.GetUploadRateLimit(user, GameDatabaseEntity.Photo);
+        Assert.That(uploadLimit, Is.Not.Null);
+        Assert.That(uploadLimit!.UploadCount, Is.EqualTo(uploadConfig.UploadQuota / 2));
+        Assert.That(context.Database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadConfig.UploadQuota), Is.Null);
+        
+        // Try to upload more reports to reach quota
+        publishAttempts += SpamUploadUniqueReports(context, uploadConfig.UploadQuota / 2, client, publishAttempts, level);
+        context.Database.Refresh();
+
+        // Ensure there were no notifications sent
+        Assert.That(context.Database.GetNotificationCountByUser(user), Is.Zero);
+
+        // There is rate-limit data in DB, and the rate-limit has been triggered
+        uploadLimit = context.Database.GetUploadRateLimit(user, GameDatabaseEntity.Photo);
+        Assert.That(uploadLimit, Is.Not.Null);
+        Assert.That(uploadLimit!.UploadCount, Is.EqualTo(uploadConfig.UploadQuota));
+        Assert.That(context.Database.GetRemainingTimeIfUploadRateLimitReached(user, GameDatabaseEntity.Photo, uploadConfig.UploadQuota), Is.Not.Null);
+
+        // reports are blocked
+        publishAttempts += SpamUploadUniqueReports(context, uploadAttemptsAfterExceeding, client, publishAttempts, level, Unauthorized);
+        context.Database.Refresh();
+
+        // Check amount of reports, and ensure there were notifications sent for every failed report
+        Assert.That(context.Database.GetTotalPhotosByUser(user), Is.EqualTo(uploadConfig.UploadQuota));
+        Assert.That(context.Database.GetNotificationCountByUser(user), Is.EqualTo(uploadAttemptsAfterExceeding));
+
+        // Expire limit naturally by trying to publish again later
+        context.Time.TimestampMilliseconds = 1000 * 60 * 60 * timeSpanHours + 10;
+        publishAttempts += SpamUploadUniqueReports(context, uploadAttemptsAfterExceeding, client, publishAttempts, level);
+        context.Database.Refresh();
+
+        // there are more reports now, and no new notifications
+        Assert.That(context.Database.GetTotalPhotosByUser(user), Is.EqualTo(uploadConfig.UploadQuota * 2));
+        Assert.That(context.Database.GetNotificationCountByUser(user), Is.EqualTo(uploadAttemptsAfterExceeding));
+    }
+
+    private int SpamUploadUniqueReports(TestContext context, int uploads, HttpClient client, int startIndex, GameLevel level, HttpStatusCode expectedStatus = OK)
+    {
+        for (int i = 0; i < uploads; i++)
+        {
+            // Upload our """photo"""
+            ReadOnlySpan<byte> imageResource = new(Encoding.ASCII.GetBytes($"TEX  {startIndex + i}"));
+            string imageHash = BitConverter.ToString(SHA1.HashData(imageResource)).Replace("-", "").ToLower();
+
+            HttpResponseMessage message = client.PostAsync($"/lbp/upload/{imageHash}", new ReadOnlyMemoryContent(imageResource.ToArray())).Result;
+            Assert.That(message.StatusCode, Is.EqualTo(OK));
+
+            // Upload report
+            SerializedGriefReport report = context.CreateGriefReport(imageHash, level, []);
+
+            message = client.PostAsync($"/lbp/grief", new StringContent(report.AsXML())).Result;
+            Assert.That(message.StatusCode, Is.EqualTo(expectedStatus));
+        }
+
+        return uploads;
     }
 }

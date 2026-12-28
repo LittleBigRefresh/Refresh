@@ -8,9 +8,9 @@ namespace Refresh.Core.Configuration;
 [SuppressMessage("ReSharper", "RedundantDefaultMemberInitializer")]
 public class GameServerConfig : Config
 {
-    public override int CurrentConfigVersion => 28;
+    public override int CurrentConfigVersion => 31;
     public override int Version { get; set; } = 0;
-    
+
     protected override void Migrate(int oldVer, dynamic oldConfig)
     {
         // In version 27, various (mostly already role-specific) perms, like blocked assets and read-only mode, were moved to dedicated child objects,
@@ -21,6 +21,7 @@ public class GameServerConfig : Config
             this.TrustedUserPermissions = new();
 
             // filesize quota limit was added during version 11, but the version wasn't bumped, so catch error to be safe
+            // Migrate filesize quota
             if (oldVer >= 11)
             {
                 try
@@ -34,6 +35,7 @@ public class GameServerConfig : Config
                 }
             }
 
+            // Migrate asset flags/safety level
             if (oldVer >= 18)
             {
                 this.NormalUserPermissions.BlockedAssetFlags.Dangerous = (bool)oldConfig.BlockedAssetFlags.Dangerous;
@@ -50,12 +52,13 @@ public class GameServerConfig : Config
                 if (oldVer >= 2)
                 {
                     int oldSafetyLevel = (int)oldConfig.MaximumAssetSafetyLevel;
-                    this.NormalUserPermissions.BlockedAssetFlags = new ConfigAssetFlags
+                    ConfigAssetFlags fromSafetyLevel = new ConfigAssetFlags
                     {
                         Dangerous = oldSafetyLevel < 3,
                         Modded = oldSafetyLevel < 2,
                         Media = oldSafetyLevel < 1,
                     };
+                    this.NormalUserPermissions.BlockedAssetFlags = fromSafetyLevel;
                 }
 
                 // Asset safety level for trusted users was added in config version 12, so dont try to migrate if we are coming from a version older than that
@@ -80,6 +83,7 @@ public class GameServerConfig : Config
             }
 
             // Timed level upload limits were added in version 19.
+            // Migrate level limits
             if (oldVer >= 19)
             {
                 this.NormalUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TimedLevelUploadLimits.Enabled;
@@ -99,9 +103,8 @@ public class GameServerConfig : Config
             }
         }
 
-        // In version 28, PhotoUploadRateLimit and PlaylistUploadRateLimit were added to RolePermissions, and various renamings related to level upload rate-limiting
-        // were done to prepare for this: the class TimedLevelUploadLimitProperties was renamed to EntityUploadRateLimitProperties, its attribute LevelQuota was renamed to UploadQuota, 
-        // and RolePermissions' attribute TimedLevelUploadLimits was renamed to LevelUploadRateLimit
+        // In version 28, PhotoUploadRateLimit and PlaylistUploadRateLimit were added to RolePermissions
+        // and various attributes related to level rate-limiting were renamed
         else if (oldVer == 27)
         {
             this.NormalUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.NormalUserPermissions.TimedLevelUploadLimits.Enabled;
@@ -117,11 +120,11 @@ public class GameServerConfig : Config
     public string LicenseText { get; set; } = "Welcome to Refresh!";
 
     /// <summary>
-    /// Role-specific permissions for normal users and below
+    /// Role-specific permissions for normal users.
     /// </summary>
     public RolePermissions NormalUserPermissions = new();
     /// <summary>
-    /// Role-specific permissions for trusted users and above
+    /// Role-specific permissions for trusted users and above.
     /// </summary>
     public RolePermissions TrustedUserPermissions = new();
 
@@ -143,12 +146,19 @@ public class GameServerConfig : Config
     /// The minimum required major version of Patchwork on the client to be able to connect.
     /// </summary>
     public int RequiredPatchworkMajorVersion { get; set; } = 1;
-    
+
     /// <summary>
     /// The minimum required minor version of Patchwork on the client to be able to connect.
     /// </summary>
     public int RequiredPatchworkMinorVersion { get; set; } = 0;
-    
+
+    /// <summary>
+    /// Whether to accept Patchwork clients whose User-Agent carries the " NK" (no join key) marker,
+    /// which Patchwork appends when lobby passwords are disabled (e.g. "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)").
+    /// When false, those clients fail the Patchwork version check, preserving the previous behaviour.
+    /// </summary>
+    public bool AllowJoinKeylessPatchwork { get; set; } = false;
+
     public bool UseTicketVerification { get; set; } = true;
     public bool RegistrationEnabled { get; set; } = true;
     public string InstanceName { get; set; } = "Refresh";
@@ -166,7 +176,7 @@ public class GameServerConfig : Config
     /// </summary>
     public string GameConfigStorageUrl { get; set; } = "https://refresh.example.com/lbp";
     public bool AllowInvalidTextureGuids { get; set; } = false;
-    
+
     /// <summary>
     /// Whether to print the room state whenever a `FindBestRoom` match returns no results
     /// </summary>

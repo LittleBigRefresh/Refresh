@@ -117,7 +117,7 @@ public partial class GameDatabaseContext // Levels
 
     public GameLevel UpdateLevelPublisher(GameLevel level, GameUser newAuthor)
     {
-        if (level.Publisher?.UserId == newAuthor.UserId)
+        if (level.PublisherUserId == newAuthor.UserId)
             return level;
 
         if (level.Publisher != null)
@@ -191,7 +191,7 @@ public partial class GameDatabaseContext // Levels
         level.BackgroundGuid = updateInfo.BackgroundGuid;
 
         // Only update labels if this level is updated in a game which supports them, to not lose the labels
-        if (game is not TokenGame.LittleBigPlanet1 or TokenGame.LittleBigPlanetPSP)
+        if (game != TokenGame.LittleBigPlanet1 && game != TokenGame.LittleBigPlanetPSP)
         {
             level.Labels = updateInfo.FinalPublisherLabels.ToList();
         }
@@ -310,7 +310,7 @@ public partial class GameDatabaseContext // Levels
         {
             levels = this.GetLevelsByGameVersion(levelFilterSettings.GameVersion)
                 .FilterByLevelFilterSettings(accessor, levelFilterSettings)
-                .Where(l => l.Publisher == null);
+                .Where(l => l.PublisherUserId == null);
         }
         else if (user.Username == SystemUsers.UnknownUserName)
         {
@@ -329,7 +329,7 @@ public partial class GameDatabaseContext // Levels
         {
             levels = this.GetLevelsByGameVersion(levelFilterSettings.GameVersion)
                 .FilterByLevelFilterSettings(accessor, levelFilterSettings)
-                .Where(l => l.Publisher == user);
+                .Where(l => l.PublisherUserId == user.UserId);
         }
         
         return new(levels.OrderByDescending(l => l.UpdateDate), skip, count);
@@ -504,13 +504,6 @@ public partial class GameDatabaseContext // Levels
                 levels.Add(idLevel);
             }
         }
-        
-        // Try to look up a username to search by publisher.
-        GameUser? publisher = this.GetUserByUsername(query, false); 
-        if (publisher != null)
-        {
-            levels.AddRange(validLevels.Where(l => l.Publisher == publisher));
-        }
 
         return new DatabaseList<GameLevel>(levels.OrderByDescending(l => l.CoolRating), skip, count);
     }
@@ -526,11 +519,11 @@ public partial class GameDatabaseContext // Levels
 
     public int GetTotalLevelsPublishedByUser(GameUser user)
         => this.GameLevels
-            .Count(r => r.Publisher == user);
+            .Count(r => r.PublisherUserId == user.UserId);
     
     public int GetTotalLevelsPublishedByUser(GameUser user, TokenGame game)
         => this.GameLevels
-            .Count(r => r.Publisher == user && r.GameVersion == game);
+            .Count(r => r.PublisherUserId == user.UserId && r.GameVersion == game);
     
     [Pure]
     public int GetTotalTeamPickCount(TokenGame game) => this.GameLevels.FilterByGameVersion(game).Count(l => l.DateTeamPicked != null);
@@ -597,12 +590,10 @@ public partial class GameDatabaseContext // Levels
         this.SaveChanges();
     }
     
-    public void SetLevelModdedStatus(GameLevel level, bool modded)
+    public void SetLevelModdedStatus(GameLevel level, bool modded, bool save = true)
     {
-        this.Write(() =>
-        {
-            level.IsModded = modded;
-        });
+        level.IsModded = modded;
+        if (save) this.SaveChanges();
     }
     
     public void SetLevelModdedStatuses(Dictionary<GameLevel, bool> levels)

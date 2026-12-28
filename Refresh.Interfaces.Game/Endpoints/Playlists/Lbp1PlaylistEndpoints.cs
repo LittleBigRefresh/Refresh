@@ -1,17 +1,21 @@
 using Bunkum.Core;
 using Bunkum.Core.Endpoints;
-using Bunkum.Core.RateLimit;
 using Bunkum.Core.Responses;
 using Bunkum.Listener.Protocol;
 using Bunkum.Protocols.Http;
 using Refresh.Common.Constants;
+using Refresh.Common.Exceptions;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
-using Refresh.Core.RateLimits.Levels;
-using Refresh.Core.RateLimits.Playlists;
+using Refresh.Core.Helpers;
+using Refresh.Core.Importing;
+using Refresh.Core.RateLimits.EndpointRateLimiting;
+using Refresh.Core.Services;
+using Refresh.Core.Types.Assets.Validation;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
 using Refresh.Database.Models;
+using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
 using Refresh.Database.Models.Playlists;
 using Refresh.Database.Models.Users;
@@ -23,40 +27,12 @@ namespace Refresh.Interfaces.Game.Endpoints.Playlists;
 
 public class Lbp1PlaylistEndpoints : EndpointGroup
 {
-    /// <summary>
-    /// Validate the playlist icon. If it's blank, an invalid GUID or a remote asset which doesn't exist on the server, reset to blank hash
-    /// and do not return an error to not upset the game in certain cases (also because the user cannot choose the icon when creating a playlist).
-    /// </summary>
-    private string ValidateIconHash(string iconHash, DataContext dataContext)
-    {
-        if (iconHash.IsBlankHash()) 
-        {
-            return "0";
-        }
-        else if (iconHash.StartsWith('g'))
-        {
-            //Parse out the GUID
-            long guid = long.Parse(iconHash.AsSpan()[1..]);
-            
-            if (!dataContext.GuidChecker.IsTextureGuid(dataContext.Game, guid))
-            {
-                return "0";
-            }
-        }
-        else if (!dataContext.DataStore.ExistsInStore(iconHash))
-        {
-            return "0";
-        }
-
-        return iconHash;
-    }
-
     // Creates a playlist, with an optional parent ID
     [GameEndpoint("createPlaylist", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
-    [RateLimitSettings(PlaylistCreationEndpointLimits.UploadTimeoutDuration, PlaylistCreationEndpointLimits.MaxCreateAmount, 
-                                PlaylistCreationEndpointLimits.UploadBlockDuration, PlaylistCreationEndpointLimits.CreateBucket)]
-    public Response CreatePlaylist(RequestContext context, DataContext dataContext, GameServerConfig config, SerializedLbp1Playlist body)
+    [EndpointRateLimit(EndpointBucketId.CreatePlaylist)]
+    public Response CreatePlaylist(RequestContext context, DataContext dataContext, GameServerConfig config, SerializedLbp1Playlist body,
+        AssetImporter importer, AipiService? aipi)
     {
         GameUser user = dataContext.User!;
         
@@ -106,7 +82,19 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
             body.Description = body.Description[..UgcLimits.DescriptionLimit];
 
         // Validate icon
-        body.Icon = this.ValidateIconHash(body.Icon, dataContext);
+        ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.Icon, dataContext, importer, aipi)
+        {
+            MustBeTexture = true,
+            AssetContextTypeStr = "icon",
+            GameToUseIn = TokenGame.LittleBigPlanet1, // icons are only shown in LBP1 and over API
+        }, context.Logger);
+        body.Icon = iconResult.NewAssetRef;
+        
+        if (iconResult.Status != OK)
+        {
+            if (iconResult.ErrorMessage != null) dataContext.Database.AddErrorNotification("Playlist upload failed", iconResult.ErrorMessage, user);
+            return iconResult.Status;
+        }
 
         // Create the playlist, marking it as the root playlist if the user does not have one set already
         GamePlaylist playlist = dataContext.Database.CreatePlaylist(user, body, rootPlaylist == null);
@@ -128,8 +116,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("playlist/{id}", HttpMethods.Get, ContentType.Xml)]
     [NullStatusCode(NotFound)]
     [MinimumRole(GameUserRole.Restricted)]
-    [RateLimitSettings(LevelListEndpointLimits.TimeoutDuration, LevelListEndpointLimits.RequestAmount, 
-                                LevelListEndpointLimits.BlockDuration, LevelListEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.Lbp1GetPlaylistContents)]
     public SerializedMinimalLevelList? GetPlaylistSlots(RequestContext context, DataContext dataContext, int id)
     {
         GamePlaylist? playlist = dataContext.Database.GetPlaylistById(id);
@@ -158,8 +145,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("playlistsContainingSlot/{slotType}/{slotId}", ContentType.Xml)]
     [MinimumRole(GameUserRole.Restricted)]
     [NullStatusCode(NotFound)]
-    [RateLimitSettings(PlaylistListEndpointLimits.TimeoutDuration, PlaylistListEndpointLimits.RequestAmount, 
-                                PlaylistListEndpointLimits.BlockDuration, PlaylistListEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.Lbp1GetListOfPlaylists)]
     public SerializedMinimalLevelList? PlaylistsContainingSlot(RequestContext context, DataContext dataContext,
         string slotType, int slotId)
     {
@@ -210,9 +196,9 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
 
     [GameEndpoint("setPlaylistMetaData/{id}", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
-    [RateLimitSettings(PlaylistCreationEndpointLimits.UploadTimeoutDuration, PlaylistCreationEndpointLimits.MaxCreateAmount, 
-                                PlaylistCreationEndpointLimits.UploadBlockDuration, PlaylistCreationEndpointLimits.CreateBucket)]
-    public Response UpdatePlaylistMetadata(RequestContext context, GameServerConfig config, DataContext dataContext, GameUser user, int id, SerializedLbp1Playlist body)
+    [EndpointRateLimit(EndpointBucketId.UpdatePlaylistMetadata)]
+    public Response UpdatePlaylistMetadata(RequestContext context, GameServerConfig config, DataContext dataContext, GameUser user, int id, SerializedLbp1Playlist body,
+        AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -233,7 +219,19 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
             body.Description = body.Description[..UgcLimits.DescriptionLimit];
         
         // Validate icon
-        body.Icon = this.ValidateIconHash(body.Icon, dataContext);
+        ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.Icon, dataContext, importer, aipi)
+        {
+            MustBeTexture = true,
+            AssetContextTypeStr = "icon",
+            GameToUseIn = TokenGame.LittleBigPlanet1, // icons are only shown in LBP1 and over API
+        }, context.Logger);
+        body.Icon = iconResult.NewAssetRef;
+        
+        if (iconResult.Status != OK)
+        {
+            if (iconResult.ErrorMessage != null) dataContext.Database.AddErrorNotification("Playlist update failed", iconResult.ErrorMessage, user);
+            return iconResult.Status;
+        }
         
         dataContext.Database.UpdatePlaylist(playlist, body);
         return OK;
@@ -241,6 +239,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
 
     [GameEndpoint("deletePlaylist/{id}", HttpMethods.Post)]
     [RequireEmailVerified]
+    [EndpointRateLimit(EndpointBucketId.DeletePlaylist)]
     public Response DeletePlaylist(RequestContext context, GameDatabaseContext database, GameUser user, int id)
     {
         GamePlaylist? playlist = database.GetPlaylistById(id);
@@ -257,8 +256,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
 
     [GameEndpoint("addToPlaylist/{playlistId}", HttpMethods.Post)]
     [RequireEmailVerified]
-    [RateLimitSettings(PlaylistModificationEndpointLimits.TimeoutDuration, PlaylistModificationEndpointLimits.RequestAmount, 
-                            PlaylistModificationEndpointLimits.BlockDuration, PlaylistModificationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
     public Response AddSlotToPlaylist(RequestContext context, GameServerConfig config, GameDatabaseContext database, GameUser user, int playlistId)
     {
         if (user.IsWriteBlocked(config))
@@ -292,33 +290,19 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
             if (childPlaylist.PlaylistId == parentPlaylist.PlaylistId)
                 return BadRequest;
 
-            // Add the child playlist to the parent before checking for recursive playlists below to catch cases where a loop would
-            // only happen once the child playlist is added to its new parent
-            database.AddPlaylistToPlaylist(childPlaylist, parentPlaylist);
-
-            // If the parent contains the child in its parent tree, block the request to prevent recursive playlists
-            bool recursive = false;
-            IEnumerable<GamePlaylist> traversedPlaylists = [childPlaylist];
-            parentPlaylist.TraverseParentsRecursively(database, delegate(GamePlaylist playlist)
+            try
             {
-                // If we have already traversed this playlist before, we have found a loop. Stop traversing in that case.
-                if (traversedPlaylists.Contains(playlist))
-                {
-                    recursive = true;
-                    return false;
-                }
-                else
-                {
-                    // Remember this playlist for loop detection
-                    traversedPlaylists = traversedPlaylists.Append(playlist);
-                    return true;
-                }
-            });
-            if (recursive) {
-                // If adding this playlist to its parent has caused a loop which was not there before, remove it from its parent
-                database.RemovePlaylistFromPlaylist(childPlaylist, parentPlaylist);
-                return BadRequest;
+                // If adding this child will cause an infinite loop/recursion, cancel the request.
+                if (parentPlaylist.WillAddingChildCauseInfiniteLoop(childPlaylist, database, context.Logger))
+                    return BadRequest;
             }
+            catch (TakingTooLongException ex)
+            {
+                context.Logger.LogWarning(BunkumCategory.UserContent, $"{ex.GetType().Name} - {ex.Message}");
+                return InternalServerError;
+            }
+
+            database.AddPlaylistToPlaylist(childPlaylist, parentPlaylist);
             
             // ReSharper disable once ExtractCommonBranchingCode see like 3 lines below (line count subject to change)
             return OK;
@@ -339,8 +323,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
 
     [GameEndpoint("removeFromPlaylist/{playlistId}", HttpMethods.Post)]
     [RequireEmailVerified]
-    [RateLimitSettings(PlaylistModificationEndpointLimits.TimeoutDuration, PlaylistModificationEndpointLimits.RequestAmount, 
-                            PlaylistModificationEndpointLimits.BlockDuration, PlaylistModificationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
     public Response RemoveSlotFromPlaylist(RequestContext context, GameServerConfig config, GameDatabaseContext database, GameUser user,
         int playlistId)
     {
@@ -392,8 +375,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
 
     [GameEndpoint("moveFromPlaylist/{from}", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
-    [RateLimitSettings(PlaylistModificationEndpointLimits.TimeoutDuration, PlaylistModificationEndpointLimits.RequestAmount, 
-                            PlaylistModificationEndpointLimits.BlockDuration, PlaylistModificationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
     public Response MoveSlotFromPlaylist(RequestContext context, GameServerConfig config, GameDatabaseContext database, GameUser user, int from)     
     {
         if (user.IsWriteBlocked(config))

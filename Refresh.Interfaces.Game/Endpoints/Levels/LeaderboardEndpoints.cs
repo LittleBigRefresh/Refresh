@@ -1,14 +1,12 @@
 using Bunkum.Core;
 using Bunkum.Core.Endpoints;
-using Bunkum.Core.RateLimit;
 using Bunkum.Core.Responses;
 using Bunkum.Listener.Protocol;
 using Bunkum.Protocols.Http;
 using Refresh.Common.Time;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
-using Refresh.Core.RateLimits.Leaderboard;
-using Refresh.Core.RateLimits.Relations;
+using Refresh.Core.RateLimits.EndpointRateLimiting;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
 using Refresh.Database.Models.Authentication;
@@ -24,16 +22,10 @@ namespace Refresh.Interfaces.Game.Endpoints.Levels;
 
 public class LeaderboardEndpoints : EndpointGroup
 {
-    private const int RequestTimeoutDuration = 300;
-    private const int MaxScoreSubmissionAmount = 20; // 10 should be enough normally, but LBP PSP exists...
-    private const int RequestBlockDuration = 300;
-    private const string ScoreSubmissionBucketName = "score-submission";
-
     // LBP1 doesn't send any requests to this endpoint if a user enters an online user level.
     [GameEndpoint("play/{slotType}/{id}", ContentType.Xml, HttpMethods.Post)]
     [MinimumRole(GameUserRole.Restricted)]
-    [RateLimitSettings(PlayLevelEndpointLimits.TimeoutDuration, PlayLevelEndpointLimits.RequestAmount, 
-                            PlayLevelEndpointLimits.BlockDuration, PlayLevelEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.GamePlayLevel)]
     public Response PlayLevel(RequestContext context, GameUser user, GameDatabaseContext database, string slotType, int id, DataContext dataContext)
     {
         GameLevel? level = database.GetLevelByIdAndType(slotType, id);
@@ -61,14 +53,12 @@ public class LeaderboardEndpoints : EndpointGroup
         }
         
         database.PlayLevel(level, user, count);
-        dataContext.Cache.IncrementLevelTotalPlaysByUser(user, level, count, database);
         return OK;
     }
     
     [GameEndpoint("scoreboard/{slotType}/{id}", HttpMethods.Get, ContentType.Xml)]
     [MinimumRole(GameUserRole.Restricted)]
-    [RateLimitSettings(ScoreListEndpointLimits.TimeoutDuration, ScoreListEndpointLimits.GameRequestAmount, 
-                                ScoreListEndpointLimits.BlockDuration, ScoreListEndpointLimits.GameRequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.GameGetListOfLevelScores)]
     public Response GetUserScores(RequestContext context, GameUser user, GameDatabaseContext database, string slotType,
         int id, Token token, DataContext dataContext)
     {
@@ -83,8 +73,7 @@ public class LeaderboardEndpoints : EndpointGroup
 
     [GameEndpoint("scoreboard/friends/{slotType}/{id}", HttpMethods.Post, ContentType.Xml)]
     [MinimumRole(GameUserRole.Restricted)]
-    [RateLimitSettings(ScoreListEndpointLimits.TimeoutDuration, ScoreListEndpointLimits.GameRequestAmount, 
-                                ScoreListEndpointLimits.BlockDuration, ScoreListEndpointLimits.GameRequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.GameGetListOfLevelScores)]
     [NullStatusCode(NotFound)]
     public SerializedScoreLeaderboardList? GetLevelFriendLeaderboard(RequestContext context,
         GameUser user,
@@ -102,7 +91,7 @@ public class LeaderboardEndpoints : EndpointGroup
     }
     
     [GameEndpoint("scoreboard/{slotType}/{id}", ContentType.Xml, HttpMethods.Post)]
-    [RateLimitSettings(RequestTimeoutDuration, MaxScoreSubmissionAmount, RequestBlockDuration, ScoreSubmissionBucketName)]
+    [EndpointRateLimit(EndpointBucketId.GameUploadLevelScore)]
     [RequireEmailVerified]
     public Response SubmitScore(RequestContext context, GameUser user, GameServerConfig config,
         GameDatabaseContext database, string slotType, int id, SerializedScore body, Token token,
@@ -122,9 +111,6 @@ public class LeaderboardEndpoints : EndpointGroup
         {
             return Unauthorized;
         }
-
-        // Add the uploader to the list of player GameUsers to not have to search for them in the database aswell
-        List<GameUser> players = [user];
 
         // LBP PSP doesn't have any score limits, and checking the score type and player list isn't really useful
         // since there is no multiplayer in that game
@@ -161,32 +147,17 @@ public class LeaderboardEndpoints : EndpointGroup
             {
                 body.ScoreType = (byte)body.PlayerUsernames.Count;
             }
-
-            if (body.PlayerUsernames.Count > 1)
-            {
-                // Only add participants who are on this server, and make sure to not unnessesarily
-                // get the uploader's GameUser from the database
-                body.PlayerUsernames.Remove(user.Username);
-
-                foreach (string username in body.PlayerUsernames)
-                {
-                    GameUser? player = database.GetUserByUsername(username, true);
-                    if (player == null) continue;
-
-                    players.Add(player);
-                }
-            }
         }
         else
         {
             body.ScoreType = 1;
+            body.PlayerUsernames = [user.Username];
         }
 
-        GameScore score = database.SubmitScore(body, token, level, players);
+        GameScore score = database.SubmitScore(body, token, level);
         DatabaseList<ScoreWithRank> scores = database.GetRankedScoresAroundScore(score, 5);
 
         this.AwardScoreboardPins(scores, dataContext, user, level);
-        dataContext.Cache.IncrementLevelTotalCompletionsByUser(user, level, 1, database);
 
         return new Response(SerializedScoreLeaderboardList.FromDatabaseList(scores, dataContext), ContentType.Xml);
     }
@@ -203,8 +174,11 @@ public class LeaderboardEndpoints : EndpointGroup
         // This check also prevents dividing by 0 below.
         if (uniqueScoreCount < 50) return;
 
-        ScoreWithRank? ownScore = scores.Items.FirstOrDefault(s => s.score.PlayerIds.Contains(user.UserId));
-        if (ownScore == null) return; // Should never happen, incase it somehow does, skip this part
+        ScoreWithRank? ownScore = scores.Items.FirstOrDefault(s => s.score.PublisherId == user.UserId);
+
+        // Will happen incase the score the user just uploaded isn't their own high score,
+        // in that case we don't need to do anything anyway.
+        if (ownScore == null) return;
 
         // Examples for rankingInPercent:
         // - rank 20 out of 40 = 50%
@@ -257,8 +231,7 @@ public class LeaderboardEndpoints : EndpointGroup
     [GameEndpoint("topscores/{slotType}/{id}/{type}", ContentType.Xml)]
     [MinimumRole(GameUserRole.Restricted)]
     [NullStatusCode(NotFound)]
-    [RateLimitSettings(ScoreListEndpointLimits.TimeoutDuration, ScoreListEndpointLimits.GameRequestAmount, 
-                                ScoreListEndpointLimits.BlockDuration, ScoreListEndpointLimits.GameRequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.GameGetListOfLevelScores)]
     public SerializedScoreList? GetTopScoresForLevel(RequestContext context, GameDatabaseContext database, string slotType, int id,
         int type, DataContext dataContext, GameUser user, IDateTimeProvider dateTimeProvider)
     {
@@ -275,8 +248,7 @@ public class LeaderboardEndpoints : EndpointGroup
     [GameEndpoint("friendscores/{slotType}/{id}/{type}", ContentType.Xml)]
     [MinimumRole(GameUserRole.Restricted)]
     [NullStatusCode(NotFound)]
-    [RateLimitSettings(ScoreListEndpointLimits.TimeoutDuration, ScoreListEndpointLimits.GameRequestAmount, 
-                                ScoreListEndpointLimits.BlockDuration, ScoreListEndpointLimits.GameRequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.GameGetListOfLevelScores)]
     public SerializedScoreList? GetFriendTopScoresForLevel(RequestContext context, GameDatabaseContext database, string slotType, int id,
         int type, DataContext dataContext, GameUser user, IDateTimeProvider dateTimeProvider)
     {

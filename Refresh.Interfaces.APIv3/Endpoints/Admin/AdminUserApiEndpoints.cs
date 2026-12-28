@@ -6,16 +6,19 @@ using Bunkum.Protocols.Http;
 using Refresh.Common.Constants;
 using Refresh.Common.Verification;
 using Refresh.Core.Authentication.Permission;
+using Refresh.Core.Types.Categories;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
 using Refresh.Database.Models.Moderation;
 using Refresh.Database.Models.Users;
+using Refresh.Database.Query;
 using Refresh.Interfaces.APIv3.Documentation.Attributes;
 using Refresh.Interfaces.APIv3.Documentation.Descriptions;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes.Errors;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Admin;
+using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Categories;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Response.Users;
 using Refresh.Interfaces.APIv3.Extensions;
 
@@ -25,41 +28,110 @@ using BC = BCrypt.Net.BCrypt;
 
 public class AdminUserApiEndpoints : EndpointGroup
 {
-    [ApiV3Endpoint("admin/users/{idType}/{id}"), MinimumRole(GameUserRole.Moderator)]
+    [ApiV3Endpoint("admin/users/uuid/{uuid}")]
+    [ApiV3Endpoint("admin/users/name/{username}")]
+    [ApiV3Endpoint("admin/users/username/{username}")]
+    [MinimumRole(GameUserRole.Moderator)]
     [DocSummary("Gets a user by their UUID or name with extended information.")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     public ApiResponse<ApiExtendedGameUserResponse> GetExtendedUser(RequestContext context,
         GameDatabaseContext database, DataContext dataContext,
-        [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
-        [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
+        string? uuid, string? username)
     {
-        GameUser? user = database.GetUserByIdAndType(idType, id);
+        GameUser? user = database.GetUserByUuidOrUsername(uuid, username);
         if (user == null) return ApiNotFoundError.UserMissingError;
 
         return ApiExtendedGameUserResponse.FromOld(user, dataContext);
     }
 
-    [ApiV3Endpoint("admin/users"), MinimumRole(GameUserRole.Moderator)]
-    [DocSummary("Gets all users with extended information.")]
-    [DocUsesPageData]
-    public ApiListResponse<ApiExtendedGameUserResponse> GetExtendedUsers(RequestContext context,
-        GameDatabaseContext database, IDataStore dataStore, DataContext dataContext)
+    [ApiV3Endpoint("admin/userCategories"), MinimumRole(GameUserRole.Moderator)]
+    [ClientCacheResponse(1800)] // cache for half an hour
+    [DocQueryParam("includePreviews", "If true, a single user will be added to each category representing a user from that category. False by default.")]
+    [DocSummary("Gets all staff-only user categories.")]
+    public ApiListResponse<ApiCategoryResponse> GetAdminUserCategories(RequestContext context,
+        DataContext dataContext, CategoryService categories, string route)
     {
-        (int skip, int count) = context.GetPageData();
-        DatabaseList<ApiExtendedGameUserResponse> list = DatabaseListExtensions.FromOldList<ApiExtendedGameUserResponse, GameUser>(database.GetUsers(count, skip), dataContext);
-        return list;
+        bool result = bool.TryParse(context.QueryString.Get("includePreviews") ?? "false", out bool includePreviews);
+        if (!result) return ApiValidationError.BooleanParseError; // TODO actually name the failed bool param
+        
+        // Ignore the PermitShowingOnlineUsers config option, since this is mods-only
+        
+        IEnumerable<ApiCategoryResponse> resp;
+        if (includePreviews) resp = ApiCategoryResponse.FromOldList(categories.AdminUserCategories, context, dataContext);
+        else resp = ApiCategoryResponse.FromOldList(categories.AdminUserCategories, dataContext);
+
+        // No need for extended info for previews (yet)
+        return new ApiListResponse<ApiCategoryResponse>(resp);
     }
 
-    [ApiV3Endpoint("admin/users/{idType}/{id}/resetPassword", HttpMethods.Put), MinimumRole(GameUserRole.Moderator)]
+    [ApiV3Endpoint("admin/userCategories/{route}"), MinimumRole(GameUserRole.Moderator)]
+    [DocSummary("Gets all users with extended information from a staff-only category.")]
+    [DocUsesPageData]
+    public ApiListResponse<ApiExtendedGameUserResponse> GetExtendedUsersViaCategory(RequestContext context,
+        DataContext dataContext, CategoryService categories, GameUser user, string route)
+    {
+        (int skip, int count) = context.GetPageData();
+        
+        DatabaseList<GameUser>? list = categories.AdminUserCategories
+            .FirstOrDefault(c => c.ApiRoute.StartsWith(route))?
+            .Fetch(context, skip, count, dataContext, LevelFilterSettings.FromApiRequest(context), user)?
+            .Users;
+
+        if (list == null) return ApiNotFoundError.Instance;
+
+        DatabaseList<ApiExtendedGameUserResponse> levels = DatabaseListExtensions.FromOldList<ApiExtendedGameUserResponse, GameUser>(list, dataContext);
+        return levels;
+    }
+
+    [ApiV3Endpoint("admin/users"), MinimumRole(GameUserRole.Moderator)]
+    [DocSummary("Gets the newest users with extended information. Redirects to /admin/userCategories/newest now.")]
+    [DocUsesPageData]
+    public ApiListResponse<ApiExtendedGameUserResponse> GetExtendedUsers(RequestContext context, DataContext dataContext, 
+        GameUser user, CategoryService categories)
+    {
+        return this.GetExtendedUsersViaCategory(context, dataContext, categories, user, "newest");
+    }
+
+    [ApiV3Endpoint("admin/previousUsernames/byName/{username}"), MinimumRole(GameUserRole.Moderator)]
+    [DocSummary("Gets all users (with extended information) who have once used the specified username.")]
+    [DocUsesPageData]
+    public ApiListResponse<ApiExtendedPreviousUsernameResponse> GetExtendedPreviousUsernamesByUsername(RequestContext context,
+        GameDatabaseContext database, IDataStore dataStore, DataContext dataContext, string username)
+    {
+        (int skip, int count) = context.GetPageData();
+        DatabaseList<PreviousUsername> previousNames = database.GetPreviousUsernameRecordsByName(username, skip, count);
+        return DatabaseListExtensions.FromOldList<ApiExtendedPreviousUsernameResponse, PreviousUsername>(previousNames, dataContext);
+    }
+
+    [ApiV3Endpoint("admin/previousUsernames/byUser/uuid/{uuid}")]
+    [ApiV3Endpoint("admin/previousUsernames/byUser/name/{username}")]
+    [ApiV3Endpoint("admin/previousUsernames/byUser/username/{username}")]
+    [MinimumRole(GameUserRole.Moderator)]
+    [DocSummary("Gets all previous usernames which have once been used by the specified user.")]
+    [DocUsesPageData]
+    public ApiListResponse<ApiExtendedPreviousUsernameResponse> GetExtendedPreviousUsernamesByUser(RequestContext context,
+        GameDatabaseContext database, DataContext dataContext, string? uuid, string? username)
+    {
+        GameUser? user = database.GetUserByUuidOrUsername(uuid, username);
+        if (user == null) return ApiNotFoundError.UserMissingError;
+        
+        (int skip, int count) = context.GetPageData();
+        DatabaseList<PreviousUsername> previousNames = database.GetPreviousUsernameRecordsByUser(user, skip, count);
+        return DatabaseListExtensions.FromOldList<ApiExtendedPreviousUsernameResponse, PreviousUsername>(previousNames, dataContext);
+    }
+
+    [ApiV3Endpoint("admin/users/uuid/{uuid}/resetPassword", HttpMethods.Put)]
+    [ApiV3Endpoint("admin/users/name/{username}/resetPassword", HttpMethods.Put)]
+    [ApiV3Endpoint("admin/users/username/{username}/resetPassword", HttpMethods.Put)]
+    [MinimumRole(GameUserRole.Moderator)]
     [DocSummary("Resets a user's password by their UUID or username.")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.MayNotModifyUserDueToLowRoleErrorWhen)]
     [DocRequestBody(typeof(ApiResetUserPasswordRequest))]
     public ApiOkResponse ResetUserPassword(RequestContext context, GameDatabaseContext database, ApiResetUserPasswordRequest body, GameUser user,
-        [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
-        [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
+        string? uuid, string? username)
     {
-        GameUser? targetUser = database.GetUserByIdAndType(idType, id);
+        GameUser? targetUser = database.GetUserByUuidOrUsername(uuid, username);
         if (targetUser == null) return ApiNotFoundError.UserMissingError;
 
         if (!user.MayModifyUser(targetUser))
@@ -76,38 +148,42 @@ public class AdminUserApiEndpoints : EndpointGroup
     }
     
     // TODO: Users should be able to retrieve and reset their own planets
-    [ApiV3Endpoint("admin/users/{idType}/{id}/planets"), MinimumRole(GameUserRole.Moderator)]
+    [ApiV3Endpoint("admin/users/uuid/{uuid}/planets")]
+    [ApiV3Endpoint("admin/users/name/{username}/planets")]
+    [ApiV3Endpoint("admin/users/username/{username}/planets")]
+    [MinimumRole(GameUserRole.Moderator)]
     [DocSummary("Retrieves the hashes of a user's planets and whether they're modded. Gets user by their UUID or username.")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     public ApiResponse<ApiAdminUserPlanetsResponse> GetUserPlanets(RequestContext context, GameDatabaseContext database,
-        [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
-        [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
+        string? uuid, string? username)
     {
-        GameUser? user = database.GetUserByIdAndType(idType, id);
-        if (user == null) return ApiNotFoundError.UserMissingError;
+        GameUser? targetUser = database.GetUserByUuidOrUsername(uuid, username);
+        if (targetUser == null) return ApiNotFoundError.UserMissingError;
 
         return new ApiAdminUserPlanetsResponse
         {
-            Lbp2PlanetsHash = user.Lbp2PlanetsHash,
-            Lbp3PlanetsHash = user.Lbp3PlanetsHash,
-            VitaPlanetsHash = user.VitaPlanetsHash,
-            BetaPlanetsHash = user.BetaPlanetsHash,
-            AreLbp2PlanetsModded = user.AreLbp2PlanetsModded,
-            AreLbp3PlanetsModded = user.AreLbp3PlanetsModded,
-            AreVitaPlanetsModded = user.AreVitaPlanetsModded,
-            AreBetaPlanetsModded = user.AreBetaPlanetsModded,
+            Lbp2PlanetsHash = targetUser.Lbp2PlanetsHash,
+            Lbp3PlanetsHash = targetUser.Lbp3PlanetsHash,
+            VitaPlanetsHash = targetUser.VitaPlanetsHash,
+            BetaPlanetsHash = targetUser.BetaPlanetsHash,
+            AreLbp2PlanetsModded = targetUser.AreLbp2PlanetsModded,
+            AreLbp3PlanetsModded = targetUser.AreLbp3PlanetsModded,
+            AreVitaPlanetsModded = targetUser.AreVitaPlanetsModded,
+            AreBetaPlanetsModded = targetUser.AreBetaPlanetsModded,
         };
     }
     
-    [ApiV3Endpoint("admin/users/{idType}/{id}/planets", HttpMethods.Delete), MinimumRole(GameUserRole.Moderator)]
+    [ApiV3Endpoint("admin/users/uuid/{uuid}/planets", HttpMethods.Delete)]
+    [ApiV3Endpoint("admin/users/name/{username}/planets", HttpMethods.Delete)]
+    [ApiV3Endpoint("admin/users/username/{username}/planets", HttpMethods.Delete)]
+    [MinimumRole(GameUserRole.Moderator)]
     [DocSummary("Resets a user's planets. Gets user by their UUID or username.")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.MayNotModifyUserDueToLowRoleErrorWhen)]
     public ApiOkResponse ResetUserPlanets(RequestContext context, GameDatabaseContext database, GameUser user,
-        [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
-        [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
+        string? uuid, string? username)
     {
-        GameUser? targetUser = database.GetUserByIdAndType(idType, id);
+        GameUser? targetUser = database.GetUserByUuidOrUsername(uuid, username);
         if (targetUser == null) return ApiNotFoundError.UserMissingError;
 
         if (!user.MayModifyUser(targetUser))
@@ -117,7 +193,10 @@ public class AdminUserApiEndpoints : EndpointGroup
         return new ApiOkResponse();
     }
 
-    [ApiV3Endpoint("admin/users/{idType}/{id}", HttpMethods.Patch), MinimumRole(GameUserRole.Moderator)]
+    [ApiV3Endpoint("admin/users/uuid/{uuid}", HttpMethods.Patch)]
+    [ApiV3Endpoint("admin/users/name/{username}", HttpMethods.Patch)]
+    [ApiV3Endpoint("admin/users/username/{username}", HttpMethods.Patch)]
+    [MinimumRole(GameUserRole.Moderator)]
     [DocSummary("Updates the specified user's profile with the given data")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.MayNotModifyUserDueToLowRoleErrorWhen)]
@@ -129,10 +208,9 @@ public class AdminUserApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.UsernameTakenErrorWhen)]
     public ApiResponse<ApiExtendedGameUserResponse> UpdateUser(RequestContext context, GameDatabaseContext database,
         GameUser user, ApiAdminUpdateUserRequest body, DataContext dataContext,
-        [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
-        [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
+        string? uuid, string? username)
     {
-        GameUser? targetUser = database.GetUserByIdAndType(idType, id);
+        GameUser? targetUser = database.GetUserByUuidOrUsername(uuid, username);
 
         if (targetUser == null)
             return ApiNotFoundError.UserMissingError;
@@ -173,7 +251,7 @@ public class AdminUserApiEndpoints : EndpointGroup
                 return new ApiValidationError(ApiValidationError.InvalidUsernameErrorWhen
                     + " Are you sure you used a PSN/RPCN username, or prepended it with ! if it's a fake user?");
             
-            if (database.IsUsernameTaken(body.Username, targetUser))
+            if (database.IsUsernameTaken(body.Username))
                 return ApiValidationError.UsernameTakenError;
             
             database.RenameUser(targetUser, body.Username);
@@ -190,15 +268,17 @@ public class AdminUserApiEndpoints : EndpointGroup
         return ApiExtendedGameUserResponse.FromOld(targetUser, dataContext);
     }
     
-    [ApiV3Endpoint("admin/users/{idType}/{id}", HttpMethods.Delete), MinimumRole(GameUserRole.Moderator)]
+    [ApiV3Endpoint("admin/users/uuid/{uuid}", HttpMethods.Delete)]
+    [ApiV3Endpoint("admin/users/name/{username}", HttpMethods.Delete)]
+    [ApiV3Endpoint("admin/users/username/{username}", HttpMethods.Delete)]
+    [MinimumRole(GameUserRole.Moderator)]
     [DocSummary("Deletes a user by their UUID or username.")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.MayNotModifyUserDueToLowRoleErrorWhen)]
     public ApiOkResponse DeleteUser(RequestContext context, GameDatabaseContext database, GameUser user,
-        [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
-        [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
+        string? uuid, string? username)
     {
-        GameUser? targetUser = database.GetUserByIdAndType(idType, id);
+        GameUser? targetUser = database.GetUserByUuidOrUsername(uuid, username);
         if (targetUser == null) return ApiNotFoundError.UserMissingError;
 
         if (!user.MayModifyUser(targetUser))

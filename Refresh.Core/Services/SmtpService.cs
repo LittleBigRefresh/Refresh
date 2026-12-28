@@ -1,6 +1,7 @@
 using Bunkum.Core;
 using Bunkum.Core.Services;
 using DnsClient;
+using MailKit;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;

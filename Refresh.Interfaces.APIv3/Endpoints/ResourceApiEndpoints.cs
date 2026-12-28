@@ -1,7 +1,6 @@
 using AttribDoc.Attributes;
 using Bunkum.Core;
 using Bunkum.Core.Endpoints;
-using Bunkum.Core.RateLimit;
 using Bunkum.Core.Responses;
 using Bunkum.Core.Storage;
 using Bunkum.Listener.Protocol;
@@ -10,6 +9,7 @@ using Refresh.Common.Verification;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
 using Refresh.Core.Importing;
+using Refresh.Core.RateLimits.EndpointRateLimiting;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
@@ -24,22 +24,12 @@ namespace Refresh.Interfaces.APIv3.Endpoints;
 
 public class ResourceApiEndpoints : EndpointGroup
 {
-    private const int RequestTimeoutDuration = 60;
-    private const int RawAssetRequestAmount = 70;
-    private const int ImageAssetRequestAmount = 100;
-    private const int AssetInfoRequestAmount = 40;
-    private const int RequestBlockDuration = 30;
-    private const string RawAssetBucket = "raw-asset-api";
-    private const string ImageAssetBucket = "image-asset-api";
-    private const string AssetInfoBucket = "asset-info-api";
-    
     [ApiV3Endpoint("assets/{hash}/download"), Authentication(false)]
-    [ClientCacheResponse(31556952)] // 1 year, we don't expect the data to change
     [DocSummary("Downloads the raw data for an asset hash. Sent as application/octet-stream")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashMissingErrorWhen)]
-    [RateLimitSettings(RequestTimeoutDuration, RawAssetRequestAmount, RequestBlockDuration, RawAssetBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiDownloadAsset)]
     public Response DownloadGameAsset(RequestContext context, IDataStore dataStore,
         [DocSummary("The SHA1 hash of the asset")] string hash)
     {
@@ -49,32 +39,38 @@ public class ResourceApiEndpoints : EndpointGroup
 
         if (!CommonPatterns.Sha1Regex().IsMatch(realHash)) return ApiValidationError.HashInvalidError;
         if (string.IsNullOrWhiteSpace(realHash)) return ApiValidationError.HashMissingError;
-        if (!dataStore.ExistsInStore(hash)) return ApiNotFoundError.Instance;
+        if (!dataStore.ExistsInStore(hash))
+        {
+            // Cache missing assets briefly, in case they are uploaded soon after.
+            // The cache header is set here instead of with ClientCacheResponse,
+            // as that header is removed from error responses.
+            context.ResponseHeaders["Cache-Control"] = "max-age=300";
+            return ApiNotFoundError.Instance;
+        }
 
         bool gotData = dataStore.TryGetDataFromStore(hash, out byte[]? data);
         if (data == null || !gotData) return ApiInternalError.CouldNotGetAssetError;
 
+        context.ResponseHeaders["Cache-Control"] = "max-age=31556952"; // 1 year
         return new Response(data, ContentType.BinaryData);
     }
 
     [ApiV3Endpoint("assets/psp/{hash}/download"), Authentication(false)]
-    [ClientCacheResponse(31556952)] // 1 year, we don't expect the data to change
     [DocSummary("Downloads the raw data for a PSP asset hash. Sent as application/octet-stream")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashMissingErrorWhen)]
-    [RateLimitSettings(RequestTimeoutDuration, RawAssetRequestAmount, RequestBlockDuration, RawAssetBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiDownloadAsset)]
     public Response DownloadPspGameAsset(RequestContext context, IDataStore dataStore,
         [DocSummary("The SHA1 hash of the asset")] string hash)
         => this.DownloadGameAsset(context, dataStore, $"psp/{hash}");
-    
     [ApiV3Endpoint("assets/{hash}/image", ContentType.Png), Authentication(false)]
-    [ClientCacheResponse(9204111)] // 1 week, data may or may not change
+   
     [DocSummary("Downloads any game texture (if it can be converted) as a PNG. Sent as image/png")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashMissingErrorWhen)]
-    [RateLimitSettings(RequestTimeoutDuration, ImageAssetRequestAmount, RequestBlockDuration, ImageAssetBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiDownloadImage)]
     public Response DownloadGameAssetAsImage(RequestContext context, IDataStore dataStore, GameDatabaseContext database,
         [DocSummary("The SHA1 hash of the asset")] string hash, ImageImporter imageImport, AssetImporter assetImport, DataContext dataContext)
     {
@@ -84,7 +80,14 @@ public class ResourceApiEndpoints : EndpointGroup
         
         if (!CommonPatterns.Sha1Regex().IsMatch(realHash)) return ApiValidationError.HashInvalidError;
         if (string.IsNullOrWhiteSpace(realHash)) return ApiValidationError.HashMissingError;
-        if (!dataStore.ExistsInStore(hash)) return ApiNotFoundError.Instance;
+        if (!dataStore.ExistsInStore(hash))
+        {
+            // Cache missing assets briefly, in case they are uploaded soon after.
+            // The cache header is set here instead of relying on ClientCacheResponse,
+            // as that header is removed from error responses.
+            context.ResponseHeaders["Cache-Control"] = "max-age=300";
+            return ApiNotFoundError.Instance;
+        }
 
         if (!dataStore.ExistsInStore("png/" + realHash))
         {
@@ -99,24 +102,24 @@ public class ResourceApiEndpoints : EndpointGroup
             else
             {
                 //Import the asset as normal
-                GameAsset? asset = dataContext.Cache.GetAssetInfo(realHash, database);
+                GameAsset? asset = database.GetAssetFromHash(hash);
                 imageImport.ImportAsset(realHash, isPspAsset, asset?.AssetType, dataStore);
             }
         }
 
         bool gotData = dataStore.TryGetDataFromStore("png/" + realHash, out byte[]? data);
         if (data == null || !gotData) return ApiInternalError.CouldNotGetAssetError;
+        context.ResponseHeaders["Cache-Control"] = "max-age=9204111"; // 1 week, data may or may not change
 
         return new Response(data, ContentType.Png);
     }
 
     [ApiV3Endpoint("assets/psp/{hash}/image", ContentType.Png), Authentication(false)]
-    [ClientCacheResponse(9204111)] // 1 week, data may or may not change
     [DocSummary("Downloads any PSP game texture (if it can be converted) as a PNG. Sent as image/png")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiInternalError), ApiInternalError.CouldNotGetAssetErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashMissingErrorWhen)]
-    [RateLimitSettings(RequestTimeoutDuration, ImageAssetRequestAmount, RequestBlockDuration, ImageAssetBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiDownloadImage)]
     public Response DownloadPspGameAssetAsImage(RequestContext context, IDataStore dataStore, GameDatabaseContext database,
         [DocSummary("The SHA1 hash of the asset")] string hash, ImageImporter imageImport, AssetImporter assetImport, DataContext dataContext) 
         => this.DownloadGameAssetAsImage(context, dataStore, database, $"psp/{hash}", imageImport, assetImport, dataContext);
@@ -125,7 +128,7 @@ public class ResourceApiEndpoints : EndpointGroup
     [DocSummary("Gets information from the database about a particular hash. Includes user who uploaded, dependencies, timestamps, etc.")]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashMissingErrorWhen)]
-    [RateLimitSettings(RequestTimeoutDuration, AssetInfoRequestAmount, RequestBlockDuration, AssetInfoBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiGetAssetMetadata)]
     public ApiResponse<ApiGameAssetResponse> GetAssetInfo(RequestContext context, GameDatabaseContext database,
         IDataStore dataStore,
         [DocSummary("The SHA1 hash of the asset")]
@@ -138,7 +141,7 @@ public class ResourceApiEndpoints : EndpointGroup
         if (!CommonPatterns.Sha1Regex().IsMatch(realHash)) return ApiValidationError.HashInvalidError;
         if (string.IsNullOrWhiteSpace(realHash)) return ApiValidationError.HashMissingError;
 
-        GameAsset? asset = dataContext.Cache.GetAssetInfo(realHash, database);
+        GameAsset? asset = database.GetAssetFromHash(hash);
         if (asset == null) return ApiNotFoundError.Instance;
 
         return ApiGameAssetResponse.FromOld(asset, dataContext);
@@ -148,7 +151,7 @@ public class ResourceApiEndpoints : EndpointGroup
     [DocSummary("Gets information from the database about a particular PSP hash. Includes user who uploaded, dependencies, timestamps, etc.")]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashMissingErrorWhen)]
     [DocError(typeof(ApiNotFoundError), "The asset could not be found")]
-    [RateLimitSettings(RequestTimeoutDuration, AssetInfoRequestAmount, RequestBlockDuration, AssetInfoBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiGetAssetMetadata)]
     public ApiResponse<ApiGameAssetResponse> GetPspAssetInfo(RequestContext context, GameDatabaseContext database,
         IDataStore dataStore,
         [DocSummary("The SHA1 hash of the asset")]
@@ -161,7 +164,7 @@ public class ResourceApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.BodyTooLongErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.CannotReadAssetErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.BodyMustBeImageErrorWhen)]
-    [RateLimitSettings(420, 10, 300, "image-upload-api")]
+    [EndpointRateLimit(EndpointBucketId.ApiUploadImage)]
     public ApiResponse<ApiGameAssetResponse> UploadImageAsset(RequestContext context, GameDatabaseContext database,
         IDataStore dataStore, AssetImporter importer, GameServerConfig config,
         [DocSummary("The SHA1 hash of the asset")]
@@ -181,7 +184,7 @@ public class ResourceApiEndpoints : EndpointGroup
 
         if (dataStore.ExistsInStore(hash))
         {
-            GameAsset? existingAsset = dataContext.Cache.GetAssetInfo(hash, database);
+            GameAsset? existingAsset = database.GetAssetFromHash(hash);
             if (existingAsset == null)
                 return ApiInternalError.HashNotFoundInDatabaseError;
 
@@ -200,7 +203,7 @@ public class ResourceApiEndpoints : EndpointGroup
             return new ApiValidationError($"You have exceeded your filesize quota.");
         }
 
-        if (database.GetDisallowedAssetInfo(hash) != null)
+        if (database.IsAssetDisallowed(hash))
         {
             context.Logger.LogWarning(BunkumCategory.UserContent, "User {0} has tried to upload a disallowed asset, rejecting.", user);
             return ApiModerationError.AssetDisallowedError;
@@ -218,13 +221,12 @@ public class ResourceApiEndpoints : EndpointGroup
         
         gameAsset.OriginalUploader = user;
         
-        if (aipi != null && aipi.ScanAndHandleAsset(dataContext, gameAsset))
+        if (aipi != null && aipi.ScanAndHandleAsset(dataContext, gameAsset, user))
         {
             return ApiModerationError.AssetAutoFlaggedError;
         }
         
         database.AddAssetToDatabase(gameAsset);
-        dataContext.Cache.CacheAsset(gameAsset.AssetHash, gameAsset);
         database.IncrementUserFilesizeQuota(user, body.Length);
 
         return new ApiResponse<ApiGameAssetResponse>(ApiGameAssetResponse.FromOld(gameAsset, dataContext)!, Created);

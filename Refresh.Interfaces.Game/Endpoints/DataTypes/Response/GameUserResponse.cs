@@ -119,7 +119,7 @@ public class GameUserResponse : IDataConvertableFrom<GameUserResponse, GameUser>
         {
             response.RootPlaylistId = dataContext.Database.GetUserRootPlaylist(old)?.PlaylistId.ToString();
         }
-        if (game is not TokenGame.LittleBigPlanet1 or TokenGame.LittleBigPlanetPSP)
+        if (game != TokenGame.LittleBigPlanet1 && game != TokenGame.LittleBigPlanetPSP)
         {
             response.ProfilePins = dataContext.Database.GetProfilePinsByUser(old, dataContext.Game, dataContext.Platform, 0, 3)
                 .Items.Select(p => p.PinId).ToList();

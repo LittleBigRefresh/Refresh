@@ -136,7 +136,7 @@ public class GameLevelResponse : GameMinimalLevelResponse, IDataConvertableFrom<
             response.YourLbp2PlayCount = plays;
             response.YourLbp3PlayCount = plays;
 
-            if (dataContext.Game is not TokenGame.LittleBigPlanet1 or TokenGame.LittleBigPlanetPSP)
+            if (dataContext.Game != TokenGame.LittleBigPlanet1 && dataContext.Game != TokenGame.LittleBigPlanetPSP)
             {
                 response.YourReview = SerializedGameReview.FromOld(dataContext.Database.GetReviewByLevelAndUser(old, dataContext.User), dataContext);
             }
@@ -144,17 +144,17 @@ public class GameLevelResponse : GameMinimalLevelResponse, IDataConvertableFrom<
         
         if (dataContext.Game is TokenGame.LittleBigPlanetVita or TokenGame.BetaBuild)
         {
-            GameAsset? rootResourceAsset = dataContext.Cache.GetAssetInfo(response.RootResource, dataContext.Database);
+            GameAsset? rootResourceAsset = dataContext.Database.GetAssetFromHash(response.RootResource);
             if (rootResourceAsset != null)
             {
                 rootResourceAsset.TraverseDependenciesRecursively(dataContext.Database, (_, asset) =>
                 {
                     if (asset != null)
-                        response.SizeOfResourcesInBytes += asset.SizeInBytes;
+                        response.SizeOfResourcesInBytes += asset.SizeInBytes; // TODO cache this total size
                 });
             }
 
-            response.SkillRewards = dataContext.Cache.GetSkillRewards(old, dataContext.Database);
+            response.SkillRewards = dataContext.Database.GetSkillRewardsForLevel(old).ToList();
         }
         
         return response;

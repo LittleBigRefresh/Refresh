@@ -80,23 +80,20 @@ public class MipDecoder : ImageDecoder
             switch (header.Bpp)
             {
                 case 8: {
-                    TPixel pixel = new();
-                    pixel.FromRgba32(header.ColorLookupTable[reader.ReadByte()]);
+                    TPixel pixel = TPixel.FromRgba32(header.ColorLookupTable[reader.ReadByte()]);
                     pixels[x, (int)(header.Height - y - 1)] = pixel;
 
                     x++;
                     break;
                 }
                 case 4: {
-                    TPixel pixel = new();
-
                     byte data = reader.ReadByte();
 
-                    pixel.FromRgba32(header.ColorLookupTable[data & 0x0f]);
-                    pixels[x, (int)(header.Height - y - 1)] = pixel;
+                    TPixel pixelA = TPixel.FromRgba32(header.ColorLookupTable[data & 0x0f]);
+                    pixels[x, (int)(header.Height - y - 1)] = pixelA;
 
-                    pixel.FromRgba32(header.ColorLookupTable[data >> 4]);
-                    pixels[x + 1, (int)(header.Height - y - 1)] = pixel;
+                    TPixel pixelB = TPixel.FromRgba32(header.ColorLookupTable[data >> 4]);
+                    pixels[x + 1, (int)(header.Height - y - 1)] = pixelB;
 
                     x += 2;
                     break;
@@ -118,7 +115,6 @@ public class MipDecoder : ImageDecoder
         MipHeader header = MipHeader.Read(stream);
 
         return new ImageInfo(
-            new PixelTypeInfo(32), 
             new Size((int)header.Width, (int)header.Height), 
             new ImageMetadata
             {

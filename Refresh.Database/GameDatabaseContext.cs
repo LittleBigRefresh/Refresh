@@ -23,6 +23,7 @@ using Refresh.Database.Models.Statistics;
 using Refresh.Database.Models.Workers;
 using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 using Refresh.Database.Models.Moderation;
+using Refresh.Database.Models.Metrics;
 
 namespace Refresh.Database;
 
@@ -51,6 +52,7 @@ public partial class GameDatabaseContext : DbContext, IDatabaseContext
     internal DbSet<RateLevelRelation> RateLevelRelations { get; set; }
     internal DbSet<Event> Events { get; set; }
     internal DbSet<GameScore> GameScores { get; set; }
+    internal DbSet<GameScorePlayer> GameScorePlayers { get; set; }
     internal DbSet<GameAsset> GameAssets { get; set; }
     internal DbSet<GameNotification> GameNotifications { get; set; }
     internal DbSet<GamePhoto> GamePhotos { get; set; }
@@ -80,13 +82,14 @@ public partial class GameDatabaseContext : DbContext, IDatabaseContext
     internal DbSet<PinProgressRelation> PinProgressRelations { get; set; }
     internal DbSet<ProfilePinRelation> ProfilePinRelations { get; set; }
     internal DbSet<GameSkillReward> GameSkillRewards { get; set; }
-    internal DbSet<GriefReport> Reports { get; set; }
-    internal DbSet<ReportPlayerRelation> ReportPlayersRelations { get; set; }
+    internal DbSet<GameGriefReport> GameGriefReports { get; set; }
+    internal DbSet<ReportPlayerRelation> ReportPlayerRelations { get; set; }
     internal DbSet<WorkerInfo> Workers { get; set; }
     internal DbSet<PersistentJobState> JobStates { get; set; }
     internal DbSet<GameLevelRevision> GameLevelRevisions { get; set; }
     internal DbSet<ModerationAction> ModerationActions { get; set; }
     internal DbSet<EntityUploadRateLimit> EntityUploadRateLimits { get; set; }
+    internal DbSet<UserGameMetric> UserGameMetrics { get; set; }
     
 #pragma warning disable CS8618 // Non-nullable variable must contain a non-null value when exiting constructor. Consider declaring it as nullable.
     internal GameDatabaseContext(Logger logger, IDateTimeProvider time, IDatabaseConfig dbConfig)
@@ -96,7 +99,7 @@ public partial class GameDatabaseContext : DbContext, IDatabaseContext
         this._dbConfig = dbConfig;
     }
 
-    [Obsolete("For use by the `dotnet ef` tool only.", true)]
+    [Obsolete("For use by the `dotnet dotnet-ef` tool only.", true)]
     public GameDatabaseContext() : this(new Logger(), new SystemDateTimeProvider(), new EmptyDatabaseConfig())
     {}
 

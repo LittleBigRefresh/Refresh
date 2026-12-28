@@ -65,8 +65,8 @@ public partial class ImageImporter : Importer
         {
             try
             {
-                this.Info($"Imported {asset.AssetType} {asset.AssetHash} ({assetQueue.Count} remaining)");
                 this.ImportAsset(asset.AssetHash, asset.IsPSP, asset.AssetType, dataStore);
+                this.Info($"Imported {asset.AssetType} {asset.AssetHash} ({assetQueue.Count} remaining)");
             }
             catch (Exception ex)
             {
@@ -89,6 +89,12 @@ public partial class ImageImporter : Importer
 
             (GameAssetType type, GameAssetFormat) assetType = this.DetermineAssetType(span, isPsp ? TokenPlatform.PSP : TokenPlatform.Website);
             type = assetType.type;
+        }
+
+        // Check beforehand, before creating an empty file and throwing an exception with useless text because of this.
+        if (type == GameAssetType.Mip && PSPKey.Value == null)
+        {
+            throw new InvalidOperationException($"Cannot convert MIP to PNG because the PSP encryption key is missing.");
         }
         
         using Stream stream = dataStore.GetStreamFromStore(dataStorePath);

@@ -66,7 +66,7 @@ public partial class GameDatabaseContext // Photos
             this.WriteEnsuringStatistics(publisher, level, () =>
             {
                 level.Statistics!.PhotoInLevelCount++;
-                if (level.Publisher?.UserId == publisher.UserId)
+                if (level.PublisherUserId == publisher.UserId)
                 {
                     level.Statistics!.PhotoByPublisherCount++;
                 }
@@ -135,12 +135,12 @@ public partial class GameDatabaseContext // Photos
         return subject;
     }
 
-    public GamePhoto? GetPhotoByAnyHash(string smallHash, string mediumHash, string largeHash, string planHash)
+    public GamePhoto? GetPhotoByAnyHash(string smallHash, string mediumHash, string largeHash, string? planHash)
         => this.GamePhotosIncluded.FirstOrDefault(p => 
             p.SmallAssetHash == smallHash ||
             p.MediumAssetHash == mediumHash ||
             p.LargeAssetHash == largeHash ||
-            p.PlanHash == planHash);
+            (planHash != null && p.PlanHash == planHash));
 
     public void RemovePhoto(GamePhoto photo)
     {
@@ -157,7 +157,7 @@ public partial class GameDatabaseContext // Photos
             this.WriteEnsuringStatistics(photo.Publisher, photo.Level, () =>
             {
                 photo.Level.Statistics!.PhotoInLevelCount--;
-                if (photo.Level.Publisher?.UserId == photo.PublisherId)
+                if (photo.Level.PublisherUserId == photo.PublisherId)
                 {
                     photo.Level.Statistics!.PhotoByPublisherCount--;
                 }

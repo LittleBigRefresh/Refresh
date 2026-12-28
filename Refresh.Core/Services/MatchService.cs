@@ -28,16 +28,16 @@ public partial class MatchService : EndpointService
     public IRoomAccessor RoomAccessor { get; private set; } = null!; //initialized in Initialize()
 
     private readonly GameServerConfig _config;
-    
+
     public GameRoom GetOrCreateRoomByPlayer(
-        GameUser player, 
-        TokenPlatform platform, 
-        TokenGame game, 
+        GameUser player,
+        TokenPlatform platform,
+        TokenGame game,
         NatType natType,
         bool? passedNoJoinPoint = null)
     {
         GameRoom? room = this.RoomAccessor.GetRoomByUser(player, platform, game);
-        
+
         // ReSharper disable once ConvertIfStatementToNullCoalescingExpression
         if (room == null)
             room = this.CreateRoomByPlayer(player, platform, game, natType, passedNoJoinPoint);
@@ -46,9 +46,9 @@ public partial class MatchService : EndpointService
     }
 
     public GameRoom CreateRoomByPlayer(
-        GameUser player, 
-        TokenPlatform platform, 
-        TokenGame game, 
+        GameUser player,
+        TokenPlatform platform,
+        TokenGame game,
         NatType natType,
         bool? passedNoJoinPoint = null)
     {
@@ -58,9 +58,9 @@ public partial class MatchService : EndpointService
     }
 
     public GameRoom SplitUserIntoNewRoom(
-        GameUser player, 
-        TokenPlatform platform, 
-        TokenGame game, 
+        GameUser player,
+        TokenPlatform platform,
+        TokenGame game,
         NatType natType,
         bool? passedNoJoinPoint = null)
     {
@@ -69,15 +69,25 @@ public partial class MatchService : EndpointService
         {
             return this.CreateRoomByPlayer(player, platform, game, natType, passedNoJoinPoint);
         }
-        
+
         // Remove player from old room
-        room.PlayerIds.RemoveAll(i => i.Id == player.UserId);
-        // Update the room on the room accessor
-        this.RoomAccessor.UpdateRoom(room);
-        
+        this.RemovePlayerFromRoom(player, room);
+
         return this.CreateRoomByPlayer(player, platform, game, natType, passedNoJoinPoint);
     }
-    
+
+    private void RemovePlayerFromRoom(GameUser player, GameRoom room)
+    {
+        int removed = room.PlayerIds.RemoveAll(i => i.Id == player.UserId);
+        if (removed == 0) return;
+
+        // Players without an account can't keep a room alive by themselves. Empty rooms are cleaned up by the room accessor.
+        if (room.PlayerIds.All(i => i.Id == null))
+            room.PlayerIds.Clear();
+
+        this.RoomAccessor.UpdateRoom(room);
+    }
+
     public int GetPlayerCountForLevel(RoomSlotType type, int id)
     {
         return this.RoomAccessor.GetRoomsInLevel(type, id).Sum(r => r.PlayerIds.Count);
@@ -91,8 +101,7 @@ public partial class MatchService : EndpointService
 
         foreach (GameRoom room in this.RoomAccessor.GetAllRooms())
         {
-            int removed = room.PlayerIds.RemoveAll(i => i.Id == player.UserId);
-            if(removed > 0) this.RoomAccessor.UpdateRoom(room);
+            this.RemovePlayerFromRoom(player, room);
         }
         targetRoom.PlayerIds.Add(new GameRoomPlayer(player.Username, player.UserId));
         this.RoomAccessor.UpdateRoom(targetRoom);
@@ -103,7 +112,7 @@ public partial class MatchService : EndpointService
         foreach (GameRoom room in this.RoomAccessor.GetAllRooms())
         {
             int removed = room.PlayerIds.RemoveAll(i => i.Username == username);
-            if(removed > 0) this.RoomAccessor.UpdateRoom(room);
+            if (removed > 0) this.RoomAccessor.UpdateRoom(room);
         }
         targetRoom.PlayerIds.Add(new GameRoomPlayer(username, null));
         this.RoomAccessor.UpdateRoom(targetRoom);
@@ -123,7 +132,7 @@ public partial class MatchService : EndpointService
         {
             string name = type.Name.Substring(0, type.Name.IndexOf("Method", StringComparison.Ordinal));
             this.Logger.LogTrace(BunkumCategory.Service, "Found {0} '{1}'", nameof(IMatchMethod), name);
-            
+
             matchMethods.Add((IMatchMethod)Activator.CreateInstance(type)!);
         }
 
@@ -136,27 +145,27 @@ public partial class MatchService : EndpointService
             this.RoomAccessor = new NullRoomAccessor();
     }
 
-    private IMatchMethod? TryGetMatchMethod(string method) 
+    private IMatchMethod? TryGetMatchMethod(string method)
         => this._matchMethods.FirstOrDefault(m => m.MethodNames.Contains(method));
 
     public Response ExecuteMethod(string methodStr, SerializedRoomData roomData, DataContext dataContext, GameServerConfig gameServerConfig)
     {
         IMatchMethod? method = this.TryGetMatchMethod(methodStr);
         if (method == null) return BadRequest;
-        
+
         Response response = method.Execute(dataContext, roomData, gameServerConfig);
-        
+
         // If there's a response data specified, then there's nothing more we need to do
-        if (response.Data.Length != 0) 
+        if (response.Data.Length != 0)
             return response;
-        
+
         // If there's no response body, then we need to make our own using the status code
         SerializedStatusCodeMatchResponse status = new(response.StatusCode);
-        
+
         List<object> responseData = [status];
-        
+
         response = new Response(responseData, ContentType.Json, response.StatusCode);
-        
+
         return response;
     }
 }

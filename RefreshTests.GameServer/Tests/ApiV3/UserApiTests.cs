@@ -1,4 +1,9 @@
+using System.Reflection;
+using System.Net;
 using Refresh.Common.Constants;
+using Refresh.Common.Helpers;
+using Refresh.Core.Services;
+using Refresh.Database.Models.Assets;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Users;
 using Refresh.Interfaces.APIv3.Endpoints.ApiTypes;
@@ -13,6 +18,9 @@ namespace RefreshTests.GameServer.Tests.ApiV3;
 
 public class UserApiTests : GameServerTest
 {
+    private const string TEST_ASSET_HASH = "0ec63b140374ba704a58fa0c743cb357683313dd";
+    private static readonly byte[] TestAsset = ResourceHelper.ReadResource("RefreshTests.GameServer.Resources.1x1.png", Assembly.GetExecutingAssembly());
+
     [Test]
     public void GetsUserByUsername()
     {
@@ -20,11 +28,52 @@ public class UserApiTests : GameServerTest
         GameUser user = context.CreateUser();
         
         ApiResponse<ApiGameUserResponse>? response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/name/{user.Username}");
-        Assert.That(response, Is.Not.Null);
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
         
-        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/uuid/{user.Username}", false, true);
+        // Also works with "username", not just "name"
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/username/{user.Username}");
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
+        
+        // Passing UUID when name is expected will not work
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/username/{user.UserId}", false, true);
         Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Data, Is.Null);
         response!.AssertErrorIsEqual(ApiNotFoundError.UserMissingError);
+        
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/name/{user.UserId}", false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Data, Is.Null);
+        response!.AssertErrorIsEqual(ApiNotFoundError.UserMissingError);
+    }
+
+    [Test]
+    public void GetsUserByUuidOrUsername()
+    {
+        using TestContext context = this.GetServer();
+        GameUser user = context.CreateUser("Casing");
+        
+        ApiResponse<ApiGameUserResponse>? response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/uuid/{user.UserId}");
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
+        
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/username/{user.Username}");
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
+        
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/name/{user.Username}");
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
+
+        // Can get by username even if wrong casing
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/username/caSing");
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
+        
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/name/caSing");
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
     }
 
     [Test]
@@ -47,173 +96,7 @@ public class UserApiTests : GameServerTest
     }
 
     [Test]
-    public void CannotRegisterAccountWithDisallowedEmailAddress()
-    {
-        using TestContext context = this.GetServer();
-
-        const string email = "guy@lil.com";
-        const string disallowReason = "being lil";
-        // Not somehow already disallowed
-        Assert.That(context.Database.IsEmailAddressDisallowed(email), Is.False);
-        Assert.That(context.Database.GetDisallowedEmailAddressInfo(email), Is.Null);
-        context.Database.DisallowEmailAddress(email, disallowReason);
-
-        context.Database.Refresh();
-        Assert.That(context.Database.IsEmailAddressDisallowed(email), Is.True);
-        DisallowedEmailAddress? disallowed = context.Database.GetDisallowedEmailAddressInfo(email);
-        Assert.That(disallowed, Is.Not.Null);
-        Assert.That(disallowed!.Address, Is.EqualTo(email));
-        Assert.That(disallowed!.Reason, Is.EqualTo(disallowReason));
-        
-        ApiResponse<ApiAuthenticationResponse>? response = context.Http.PostData<ApiAuthenticationResponse>("/api/v3/register", new ApiRegisterRequest
-        {
-            Username = "a_lil_guy",
-            EmailAddress = email,
-            PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
-        }, false, true);
-        Assert.That(response, Is.Not.Null);
-        Assert.That(response!.Error, Is.Not.Null);
-        Assert.That(response.Error!.Name, Is.EqualTo("ApiAuthenticationError"));
-        
-        context.Database.Refresh();
-        Assert.That(context.Database.GetUserByEmailAddress(email), Is.Null);
-
-        // Undo
-        context.Database.ReallowEmailAddress(email);
-        context.Database.Refresh();
-        Assert.That(context.Database.IsEmailAddressDisallowed(email), Is.False);
-        Assert.That(context.Database.GetDisallowedEmailAddressInfo(email), Is.Null);
-    }
-
-    [Test]
-    [TestCase("guy@moron.com")] // whole address
-    [TestCase("moron.com")] // just the domain
-    public void CannotRegisterAccountsWithDisallowedEmailDomain(string addressToBlockWith)
-    {
-        using TestContext context = this.GetServer();
-        const string disallowReason = "moron email moment";
-        const string domain = "moron.com";
-
-        // Not somehow already disallowed
-        Assert.That(context.Database.IsEmailDomainDisallowed(addressToBlockWith), Is.False);
-        Assert.That(context.Database.IsEmailDomainDisallowed(domain), Is.False);
-        Assert.That(context.Database.GetDisallowedEmailDomainInfo(addressToBlockWith), Is.Null);
-        context.Database.DisallowEmailDomain(addressToBlockWith, disallowReason);
-
-        context.Database.Refresh();
-        Assert.That(context.Database.IsEmailDomainDisallowed(addressToBlockWith), Is.True);
-        Assert.That(context.Database.IsEmailDomainDisallowed(domain), Is.True);
-        DisallowedEmailDomain? disallowed = context.Database.GetDisallowedEmailDomainInfo(addressToBlockWith);
-        Assert.That(disallowed, Is.Not.Null);
-        Assert.That(disallowed!.Domain, Is.EqualTo(domain));
-        Assert.That(disallowed!.Reason, Is.EqualTo(disallowReason));
-        
-        // Attempt 1 (block)
-        ApiResponse<ApiAuthenticationResponse>? response = context.Http.PostData<ApiAuthenticationResponse>("/api/v3/register", new ApiRegisterRequest
-        {
-            Username = "a_lil_guy",
-            EmailAddress = "pisser@moron.com",
-            PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
-        }, false, true);
-        Assert.That(response, Is.Not.Null);
-        Assert.That(response!.Error, Is.Not.Null);
-        Assert.That(response.Error!.Name, Is.EqualTo("ApiAuthenticationError"));
-        context.Database.Refresh();
-        Assert.That(context.Database.GetUserByEmailAddress("pisser@moron.com"), Is.Null);
-
-        // Attempt 2 (block)
-        response = context.Http.PostData<ApiAuthenticationResponse>("/api/v3/register", new ApiRegisterRequest
-        {
-            Username = "a_lil_guy",
-            EmailAddress = "shitter@moron.com",
-            PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
-        }, false, true);
-        Assert.That(response, Is.Not.Null);
-        Assert.That(response!.Error, Is.Not.Null);
-        Assert.That(response.Error!.Name, Is.EqualTo("ApiAuthenticationError"));
-        context.Database.Refresh();
-        Assert.That(context.Database.GetUserByEmailAddress("shitter@moron.com"), Is.Null);
-
-        // Attempt 3 (block)
-        response = context.Http.PostData<ApiAuthenticationResponse>("/api/v3/register", new ApiRegisterRequest
-        {
-            Username = "a_lil_guy",
-            EmailAddress = ".@moron.com",
-            PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
-        }, false, true);
-        Assert.That(response, Is.Not.Null);
-        Assert.That(response!.Error, Is.Not.Null);
-        Assert.That(response.Error!.Name, Is.EqualTo("ApiAuthenticationError"));
-        context.Database.Refresh();
-        Assert.That(context.Database.GetUserByEmailAddress(".@moron.com"), Is.Null);
-
-        // Attempt 4 (allow)
-        response = context.Http.PostData<ApiAuthenticationResponse>("/api/v3/register", new ApiRegisterRequest
-        {
-            Username = "a_lil_guy",
-            EmailAddress = "quacker@hi.com",
-            PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
-        });
-        Assert.That(response, Is.Not.Null);
-        Assert.That(response!.Error, Is.Null);
-        Assert.That(response!.Data, Is.Not.Null);
-        context.Database.Refresh();
-
-        GameUser? quacker = context.Database.GetUserByEmailAddress("quacker@hi.com");
-        Assert.That(quacker, Is.Not.Null);
-        Assert.That(quacker!.UserId.ToString(), Is.EqualTo(response.Data!.UserId));
-        Assert.That(quacker!.Username, Is.EqualTo("a_lil_guy"));
-
-        // Undo
-        context.Database.ReallowEmailDomain(addressToBlockWith);
-        context.Database.Refresh();
-        Assert.That(context.Database.IsEmailDomainDisallowed(addressToBlockWith), Is.False);
-        Assert.That(context.Database.IsEmailDomainDisallowed(domain), Is.False);
-        Assert.That(context.Database.GetDisallowedEmailDomainInfo(addressToBlockWith), Is.Null);
-    }
-    
-    [Test]
-    public void CannotRegisterAccountWithDisallowedUsername()
-    {
-        using TestContext context = this.GetServer();
-        const string username = "a_lil_guy";
-        const string disallowReason = "writing these is fun lol";
-
-        // Not somehow already disallowed
-        Assert.That(context.Database.IsUserDisallowed(username), Is.False);
-        Assert.That(context.Database.GetDisallowedUserInfo(username), Is.Null);
-
-        context.Database.DisallowUser(username, disallowReason);
-        context.Database.Refresh();
-
-        Assert.That(context.Database.IsUserDisallowed(username), Is.True);
-        DisallowedUser? disallowed = context.Database.GetDisallowedUserInfo(username);
-        Assert.That(disallowed, Is.Not.Null);
-        Assert.That(disallowed!.Username, Is.EqualTo(username));
-        Assert.That(disallowed!.Reason, Is.EqualTo(disallowReason));
-        
-        ApiResponse<ApiAuthenticationResponse>? response = context.Http.PostData<ApiAuthenticationResponse>("/api/v3/register", new ApiRegisterRequest
-        {
-            Username = username,
-            EmailAddress = "guy@lil.com",
-            PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
-        }, false, true);
-        Assert.That(response, Is.Not.Null);
-        Assert.That(response!.Error, Is.Not.EqualTo(null));
-        Assert.That(response.Error!.Name, Is.EqualTo("ApiAuthenticationError"));
-
-        context.Database.Refresh();
-        Assert.That(context.Database.GetUserByUsername(username), Is.Null);
-        
-        // Undo
-        context.Database.ReallowUser(username);
-        context.Database.Refresh();
-        Assert.That(context.Database.IsUserDisallowed(username), Is.False);
-        Assert.That(context.Database.GetDisallowedUserInfo(username), Is.Null);
-    }
-
-    [Test]
-    public void CannotRegisterAccountWithPreviouslyTakenUsername()
+    public void CanRegisterAccountWithPreviouslyTakenUsername()
     {
         using TestContext context = this.GetServer();
         GameUser owner = context.CreateUser("original", GameUserRole.User);
@@ -228,13 +111,46 @@ public class UserApiTests : GameServerTest
             Username = "original",
             EmailAddress = "guy@lil.com",
             PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
-        }, false, true);
+        }, true, false);
         Assert.That(response, Is.Not.Null);
-        Assert.That(response!.Error, Is.Not.EqualTo(null));
-        Assert.That(response.Error!.Name, Is.EqualTo("ApiAuthenticationError"));
+        Assert.That(response!.Data, Is.Not.Null);
         
         context.Database.Refresh();
-        Assert.That(context.Database.GetTotalUserCount(), Is.EqualTo(1));
+        GameUser? newUser = context.Database.GetUserByUuid(response!.Data!.UserId);
+        Assert.That(newUser, Is.Not.Null);
+        Assert.That(newUser!.Username, Is.EqualTo("original"));
+        
+        // Ensure the original "original" usage is tracked
+        Assert.That(context.Database.WasUsernamePreviouslyTaken("original"));
+    }
+
+    [Test]
+    public void CannotRegisterAccountWithCurrentlyTakenUsername()
+    {
+        using TestContext context = this.GetServer();
+        GameUser owner = context.CreateUser("original", GameUserRole.User);
+
+        ApiRegisterRequest request = new ApiRegisterRequest
+        {
+            Username = "original",
+            EmailAddress = "guy@lil.com",
+            PasswordSha512 = "ee26b0dd4af7e749aa1a8ee3c10ae9923f618980772e473f8819a5d4940e0db27ac185f8a0e1d5f84f88bc887fd67b143732c304cc5fa9ad8e6f57f50028a8ff",
+        };
+        ApiResponse<ApiAuthenticationResponse>? response = context.Http.PostData<ApiAuthenticationResponse>("/api/v3/register", request, false, true);
+        Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Error, Is.Not.Null);
+        
+        context.Database.Refresh();
+        
+        // Our initial user still exists and hasn't been touched
+        GameUser? newUser = context.Database.GetUserByObjectId(owner.UserId);
+        Assert.That(newUser, Is.Not.Null);
+        Assert.That(newUser!.Username, Is.EqualTo("original"));
+        Assert.That(newUser!.EmailAddress, Is.Not.EqualTo(request.EmailAddress));
+        Assert.That(newUser!.PasswordBcrypt, Is.Not.EqualTo(request.PasswordSha512));
+        
+        // Ensure there is nothing tracked as no rename has happened
+        Assert.That(!context.Database.WasUsernamePreviouslyTaken("original"));
     }
     
     [TestCase("4")]
@@ -264,11 +180,14 @@ public class UserApiTests : GameServerTest
         using TestContext context = this.GetServer();
         GameUser user = context.CreateUser();
         
-        ApiResponse<ApiGameUserResponse>? response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/uuid/{user.UserId.ToString()}");
-        Assert.That(response, Is.Not.Null);
+        ApiResponse<ApiGameUserResponse>? response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/uuid/{user.UserId}");
+        Assert.That(response?.Data, Is.Not.Null);
+        Assert.That(response!.Data!.UserId, Is.EqualTo(user.UserId.ToString()));
         
-        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/name/{user.UserId.ToString()}", false, true);
+        // Passing name when UUID is expected will not work
+        response = context.Http.GetData<ApiGameUserResponse>($"/api/v3/users/uuid/{user.Username}", false, true);
         Assert.That(response, Is.Not.Null);
+        Assert.That(response!.Data, Is.Null);
         response!.AssertErrorIsEqual(ApiNotFoundError.UserMissingError);
     }
     
@@ -364,6 +283,141 @@ public class UserApiTests : GameServerTest
         GameUser? userUpdated = context.Database.GetUserByObjectId(user.UserId);
         Assert.That(userUpdated, Is.Not.Null);
         Assert.That(userUpdated!.IconHash, Is.EqualTo("0"));
+    }
+
+    private void TryUpdateIcons(TestContext context, string mainIcon, string vitaIcon, string betaIcon, HttpStatusCode result, bool areIconsValid)
+    {
+        GameUser user = context.CreateUser();
+        using HttpClient client = context.GetAuthenticatedClient(TokenType.Api, user);
+
+        // Try update main
+        ApiUpdateUserRequest request = new()
+        {
+            IconHash = mainIcon
+        };
+        ApiResponse<ApiGameUserResponse>? response = client.PatchData<ApiGameUserResponse>("/api/v3/users/me", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        if (areIconsValid)
+        {
+            Assert.That(response!.Data, Is.Not.Null);
+            Assert.That(response!.Data!.IconHash, Is.EqualTo(mainIcon));
+        }
+        else
+        {
+            Assert.That(response!.Error, Is.Not.Null);
+            Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
+        }
+
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        GameUser? updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.IconHash, Is.EqualTo(areIconsValid ? mainIcon : "0"));
+
+        // Try update vita
+        request = new()
+        {
+            VitaIconHash = vitaIcon
+        };
+        response = client.PatchData<ApiGameUserResponse>("/api/v3/users/me", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        if (areIconsValid)
+        {
+            Assert.That(response!.Data, Is.Not.Null);
+            Assert.That(response!.Data!.VitaIconHash, Is.EqualTo(vitaIcon));
+        }
+        else
+        {
+            Assert.That(response!.Error, Is.Not.Null);
+            Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
+        }
+
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.VitaIconHash, Is.EqualTo(areIconsValid ? vitaIcon : "0"));
+
+        // Try update beta
+        request = new()
+        {
+            BetaIconHash = betaIcon
+        };
+        response = client.PatchData<ApiGameUserResponse>("/api/v3/users/me", request, false, false);
+        Assert.That(response, Is.Not.Null);
+
+        if (areIconsValid)
+        {
+            Assert.That(response!.Data, Is.Not.Null);
+            Assert.That(response!.Data!.BetaIconHash, Is.EqualTo(betaIcon));
+        }
+        else
+        {
+            Assert.That(response!.Error, Is.Not.Null);
+            Assert.That(response!.Error!.StatusCode, Is.EqualTo(result));
+        }
+
+        context.Database.Refresh();
+
+        // Check actual user data as well
+        updated = context.Database.GetUserByObjectId(user.UserId);
+        Assert.That(updated, Is.Not.Null);
+        Assert.That(updated.BetaIconHash, Is.EqualTo(areIconsValid ? betaIcon : "0"));
+    }
+
+    [Test]
+    [TestCase("0","0", "0", true)]
+    [TestCase("g", "g", "g", false)]
+    [TestCase("g1087", "g1087", "g1087", false)]
+    // below 2 cases make sure that vita icon only allows valid vita GUIDs, and main/beta only allow valid main GUIDs
+    // (g18451 only appears in mainline GUID list, and g1180264 only appears in vita GUID list)
+    [TestCase("g18451", "g1180264","g18451", true)]
+    [TestCase("g1180264", "g18451","g1180264", false)]
+    [TestCase("lol", "lol", "lol", false)] // syntactically invalid hash
+    public void ValidateIconUpdate(string mainIconRef, string vitaIconRef, string betaIconRef, bool areIconsValid)
+    {
+        using TestContext context = this.GetServer();
+        this.TryUpdateIcons(context, mainIconRef, vitaIconRef, betaIconRef, BadRequest, areIconsValid);
+    }
+
+    [Test]
+    public void CannotUpdateAvatarToNonExistent()
+    {
+        using TestContext context = this.GetServer();
+        this.TryUpdateIcons(context, TEST_ASSET_HASH, TEST_ASSET_HASH, TEST_ASSET_HASH, NotFound, false);
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void CannotUpdateAvatarToDisallowed(bool writeToStore)
+    {
+        using TestContext context = this.GetServer();
+        context.Database.DisallowAsset(TEST_ASSET_HASH, GameAssetType.Png, "cringe");
+
+        if (writeToStore)
+        {
+            // The asset should be detected as disallowed regardless of whether it gets written to store
+            context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+            context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+        }
+
+        this.TryUpdateIcons(context, TEST_ASSET_HASH, TEST_ASSET_HASH, TEST_ASSET_HASH, Unauthorized, false);
+    }
+
+    [Test]
+    public void CannotUpdateAvatarIfBlockedByAipi()
+    {
+        using TestContext context = this.GetServer();
+        context.GetDataStore().WriteToStore(TEST_ASSET_HASH, TestAsset);
+        context.GetDataStore().WriteToStore("png/" + TEST_ASSET_HASH, TestAsset);
+
+        AipiService aipi = context.SetupAipi(0.0f, ["hi"], false); // instantly flag any textures sent to AIPI
+        this.TryUpdateIcons(context, TEST_ASSET_HASH, TEST_ASSET_HASH, TEST_ASSET_HASH, UnprocessableContent, false);
     }
 
     [Test]

@@ -97,7 +97,8 @@ public partial class GameDatabaseContext // Statistics
         return this.GameLevels
             .Include(l => l.Statistics)
             .Where(l => l.Statistics != null)
-            .Where(l => l.Statistics!.RecalculateAt <= now || l.Statistics.Version != LevelStatisticsVersion);
+            .Where(l => (l.Statistics!.RecalculateAt != null && l.Statistics!.RecalculateAt <= now)
+                        || l.Statistics.Version != LevelStatisticsVersion);
     }
 
     public bool EnsureLevelStatisticsCreated(GameLevel level)
@@ -262,7 +263,7 @@ public partial class GameDatabaseContext // Statistics
 
     #region Users
 
-    internal const int UserStatisticsVersion = 2;
+    internal const int UserStatisticsVersion = 3;
     
     public IEnumerable<GameUser> GetUsersWithStatisticsNeedingUpdates()
     {
@@ -271,7 +272,8 @@ public partial class GameDatabaseContext // Statistics
         return this.GameUsers
             .Include(u => u.Statistics)
             .Where(u => u.Statistics != null)
-            .Where(u => u.Statistics!.RecalculateAt <= now || u.Statistics.Version != UserStatisticsVersion);
+            .Where(u => (u.Statistics!.RecalculateAt != null && u.Statistics!.RecalculateAt <= now)
+                        || u.Statistics.Version != UserStatisticsVersion);
     }
 
     public bool EnsureUserStatisticsCreated(GameUser user)
@@ -326,6 +328,7 @@ public partial class GameDatabaseContext // Statistics
             this.CalculateUserStatisticsIfNotPresent(user);
             action();
             this.MarkUserStatisticsDirty(user);
+            this.GameUserStatistics.Update(user.Statistics!);
         });
     }
 
@@ -353,6 +356,7 @@ public partial class GameDatabaseContext // Statistics
         user.Statistics.FavouriteLevelCount = this.GetTotalLevelsFavouritedByUser(user);
         user.Statistics.FavouritePlaylistCount = this.GetTotalPlaylistsFavouritedByUser(user);
         user.Statistics.PlaylistCount = this.GetTotalPlaylistsByAuthor(user);
+        user.Statistics.TotalPlayTimeMinutes = this.GetTotalPlayTimeByUser(user);
 
         user.Statistics.RecalculateAt = null;
         user.Statistics.Version = UserStatisticsVersion;
@@ -371,16 +375,17 @@ public partial class GameDatabaseContext // Statistics
 
     #region Playlists
 
-    internal const int PlaylistStatisticsVersion = 1;
+    internal const int PlaylistStatisticsVersion = 3;
     
     public IEnumerable<GamePlaylist> GetPlaylistsWithStatisticsNeedingUpdates()
     {
         DateTimeOffset now = this._time.Now;
 
         return this.GamePlaylists
-            .Include(u => u.Statistics)
-            .Where(u => u.Statistics != null)
-            .Where(u => u.Statistics!.RecalculateAt <= now || u.Statistics.Version != PlaylistStatisticsVersion);
+            .Include(p => p.Statistics)
+            .Where(p => p.Statistics != null)
+            .Where(p => (p.Statistics!.RecalculateAt != null && p.Statistics!.RecalculateAt <= now)
+                        || p.Statistics.Version != PlaylistStatisticsVersion);
     }
 
     public bool EnsurePlaylistStatisticsCreated(GamePlaylist playlist)
@@ -447,7 +452,7 @@ public partial class GameDatabaseContext // Statistics
         playlist.Statistics.SubPlaylistCount = this.GetTotalPlaylistsInPlaylist(playlist);
 
         playlist.Statistics.RecalculateAt = null;
-        playlist.Statistics.Version = UserStatisticsVersion;
+        playlist.Statistics.Version = PlaylistStatisticsVersion;
     }
 
     private void MarkPlaylistStatisticsDirty(GamePlaylist playlist)

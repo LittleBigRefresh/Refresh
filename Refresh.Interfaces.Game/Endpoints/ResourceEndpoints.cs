@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Bunkum.Core;
 using Bunkum.Core.Endpoints;
-using Bunkum.Core.RateLimit;
 using Bunkum.Core.Responses;
 using Bunkum.Core.Storage;
 using Bunkum.Listener.Protocol;
@@ -12,6 +11,7 @@ using Refresh.Common.Verification;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
 using Refresh.Core.Importing;
+using Refresh.Core.RateLimits.EndpointRateLimiting;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
 using Refresh.Database;
@@ -30,8 +30,8 @@ public class ResourceEndpoints : EndpointGroup
     [GameEndpoint("upload/{hash}", HttpMethods.Post)]
     [RequireEmailVerified]
     [SuppressMessage("ReSharper", "ConvertIfStatementToReturnStatement")]
-    [RateLimitSettings(300, 200, 240, "game-asset-upload")]
-    public Response UploadAsset(RequestContext context, string hash, string type, byte[] body, IDataStore dataStore,
+    [EndpointRateLimit(EndpointBucketId.GameUploadAsset)]
+    public Response UploadAsset(RequestContext context, string hash, string? type, byte[] body, IDataStore dataStore,
         GameDatabaseContext database, GameUser user, AssetImporter importer, GameServerConfig config, IDateTimeProvider timeProvider, Token token,
         DataContext dataContext)
     {
@@ -62,7 +62,7 @@ public class ResourceEndpoints : EndpointGroup
             return RequestEntityTooLarge;
         }
 
-        if (database.GetDisallowedAssetInfo(hash) != null)
+        if (database.IsAssetDisallowed(hash))
         {
             context.Logger.LogWarning(BunkumCategory.UserContent, "User {0} has tried to upload a disallowed asset, rejecting.", user);
             return Unauthorized;
@@ -97,7 +97,6 @@ public class ResourceEndpoints : EndpointGroup
 
         gameAsset.OriginalUploader = user;
         database.AddAssetToDatabase(gameAsset);
-        dataContext.Cache.CacheAsset(gameAsset.AssetHash, gameAsset);
         
         database.IncrementUserFilesizeQuota(user, body.Length);
 
@@ -112,7 +111,7 @@ public class ResourceEndpoints : EndpointGroup
 
     [GameEndpoint("r/{hash}")]
     [MinimumRole(GameUserRole.Restricted)]
-    [RateLimitSettings(300, 340, 240, "game-asset-download")]
+    [EndpointRateLimit(EndpointBucketId.GameDownloadAsset)]
     public Response GetResource(RequestContext context, GameUser user, Token token, string hash, DataContext dataContext, ChallengeGhostRateLimitService ghostService)
     {
         if (!CommonPatterns.Sha1Regex().IsMatch(hash)) return BadRequest;
@@ -129,7 +128,8 @@ public class ResourceEndpoints : EndpointGroup
 
         // Part of a workaround to prevent LBP Hub from breaking challenge ghost replay.
         // See ChallengeGhostRateLimitService's summary for more information.
-        if (token.TokenGame == TokenGame.BetaBuild && dataContext.Cache.GetAssetInfo(hash, dataContext.Database)?.AssetType == GameAssetType.ChallengeGhost)
+        // TODO maybe we could use the ghost service to cache ghost asset hashes? Since the game will always request the ones we return in our score lists.
+        if (token.TokenGame == TokenGame.BetaBuild && dataContext.Database.GetAssetFromHash(hash)?.AssetType == GameAssetType.ChallengeGhost)
         {
             if (ghostService.IsUserRateLimited(user.UserId))
             {
@@ -156,7 +156,7 @@ public class ResourceEndpoints : EndpointGroup
     [GameEndpoint("filterResources", HttpMethods.Post, ContentType.Xml)]
     [MinimumRole(GameUserRole.Restricted)]
     [NullStatusCode(BadRequest)]
-    [RateLimitSettings(450, 12, 300, "game-filter-resources")]
+    [EndpointRateLimit(EndpointBucketId.GameFilterModeratedAssets)]
     public SerializedResourceList? GetAssetsMissingFromStore(RequestContext context, SerializedResourceList body, IDataStore dataStore)
     {
         if(body.Items.Any(hash => !CommonPatterns.Sha1Regex().IsMatch(hash)))

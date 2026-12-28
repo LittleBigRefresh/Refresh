@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
+using Bunkum.Core;
 using Bunkum.Core.Services;
 using JetBrains.Annotations;
-using MongoDB.Bson;
 using NotEnoughLogs;
 using Refresh.Common.Verification;
 using Refresh.Core.Types.Commands;
@@ -30,6 +30,8 @@ public class CommandService : EndpointService
     [Pure]
     public CommandInvocation ParseCommand(ReadOnlySpan<char> input)
     {
+        this.Logger.LogTrace(BunkumCategory.Commands, $"Parsing game command '{input}'");
+
         // Ensure the command string starts with a slash
         if (input[0] != '/')
         {

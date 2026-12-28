@@ -1,6 +1,7 @@
 using Bunkum.Core.Storage;
 using NotEnoughLogs;
 using Refresh.Common;
+using Refresh.Common.Time;
 using Refresh.Database;
 using Refresh.Database.Models.Workers;
 using Refresh.Workers.State;
@@ -12,6 +13,7 @@ public class WorkerManager
     private readonly Logger _logger;
     private readonly IDataStore _dataStore;
     private readonly GameDatabaseProvider _databaseProvider;
+    private readonly IDateTimeProvider _timeProvider;
 
     private readonly int _workerId;
     
@@ -22,14 +24,16 @@ public class WorkerManager
 
     private readonly List<WorkerJob> _jobs = [];
 
-    public WorkerManager(Logger logger, IDataStore dataStore, GameDatabaseProvider databaseProvider)
+    public WorkerManager(Logger logger, IDataStore dataStore, GameDatabaseProvider databaseProvider, IDateTimeProvider timeProvider)
     {
         this._dataStore = dataStore;
         this._databaseProvider = databaseProvider;
         this._logger = logger;
+        this._timeProvider = timeProvider;
         
         using GameDatabaseContext context = this._databaseProvider.GetContext();
         this._workerId = context.CreateWorker();
+        context.Dispose();
     }
 
     public void AddJob<TJob>() where TJob : WorkerJob, new()
@@ -44,11 +48,13 @@ public class WorkerManager
 
     public void RunWorkCycle()
     {
+        using GameDatabaseContext database = this._databaseProvider.GetContext();
         WorkContext context = new()
         {
-            Database = this._databaseProvider.GetContext(),
+            Database = database,
             Logger = this._logger,
             DataStore = this._dataStore,
+            TimeProvider = this._timeProvider,
         };
         
         foreach (WorkerJob job in this._jobs)
@@ -87,7 +93,8 @@ public class WorkerManager
         }
         
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (now - this._lastContactUpdate < 5000) return;
+        if (now - this._lastContactUpdate < 5000)
+            return;
 
         this._lastContactUpdate = now;
         bool updated = context.Database.MarkWorkerContacted(this._workerId);
@@ -101,7 +108,7 @@ public class WorkerManager
 
     public void RemoveUnusedJobStates()
     {
-        GameDatabaseContext database = this._databaseProvider.GetContext();
+        using GameDatabaseContext database = this._databaseProvider.GetContext();
         string[] jobsFromWorkerManager = this._jobs.Select(j => j.GetType().Name).ToArray();
         string[] jobsFromDatabase = database.GetAllJobIds(WorkerClass.Refresh).ToArray();
         

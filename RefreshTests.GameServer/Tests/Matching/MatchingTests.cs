@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Text;
 using Bunkum.Core.Responses;
 using Newtonsoft.Json;
@@ -7,6 +8,7 @@ using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
 using Refresh.Core.Types.Matching;
 using Refresh.Core.Types.Matching.Responses;
+using Refresh.Database;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Users;
 
@@ -14,6 +16,19 @@ namespace RefreshTests.GameServer.Tests.Matching;
 
 public class MatchingTests : GameServerTest
 {
+    private DataContext GetDataContext(GameDatabaseContext database, Token token, MatchService match)
+    {
+        return new DataContext
+        {
+            Database = database,
+            Logger = Logger,
+            DataStore = null!, //this isn't accessed by matching
+            Match = match,
+            GuidChecker = null!,
+            Token = token,
+        };
+    }
+
     [Test]
     public void CreatesRooms()
     {
@@ -44,7 +59,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             GuidChecker = null!,
             Token = token1,
-            Cache = null!,
         }, config);
         match.ExecuteMethod("CreateRoom", roomData, new DataContext
         {
@@ -54,7 +68,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         
         Assert.Multiple(() =>
@@ -103,7 +116,6 @@ public class MatchingTests : GameServerTest
             DataStore = null!, //this isn't accessed by matching
             Match = match,
             Token = token1,
-            Cache = null!,
         }, config);
         
         // Tell user1 to try to find a room
@@ -121,7 +133,6 @@ public class MatchingTests : GameServerTest
             DataStore = null!, //this isn't accessed by matching
             Match = match,
             Token = token1,
-            Cache = null!,
         }, config);
 
         // Deserialize the result
@@ -166,7 +177,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             GuidChecker = null!,
             Token = token1,
-            Cache = null!,
         }, config);
         match.ExecuteMethod("CreateRoom", roomData, new DataContext
         {
@@ -176,7 +186,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         
         // Tell user2 to try to find a room
@@ -187,7 +196,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             GuidChecker = null!,
             Token = token2,
-            Cache = null!,
         }, config);
         
         //Deserialize the result
@@ -241,7 +249,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token1,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         match.ExecuteMethod("CreateRoom", roomData2, new DataContext
         {
@@ -251,7 +258,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2, 
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         
         // Tell user2 to try to find a room
@@ -268,7 +274,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         Assert.That(response.StatusCode, Is.EqualTo(OK));
     }
@@ -305,7 +310,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token1,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         match.ExecuteMethod("CreateRoom", roomData, new DataContext
         {
@@ -315,7 +319,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         
         // Tell user2 to try to find a room
@@ -332,7 +335,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         Assert.That(response.StatusCode, Is.EqualTo(OK));
     }
@@ -371,7 +373,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token1,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         match.ExecuteMethod("CreateRoom", roomData, new DataContext
         {
@@ -381,7 +382,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         
         // Get user1 and user2 in the same room
@@ -399,7 +399,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token1,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         GameRoom? room = match.RoomAccessor.GetRoomByUser(user1);
         Assert.Multiple(() =>
@@ -443,7 +442,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token1,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         match.ExecuteMethod("CreateRoom", roomData, new DataContext
         {
@@ -453,7 +451,6 @@ public class MatchingTests : GameServerTest
             Match = match,
             Token = token2,
             GuidChecker = null!,
-            Cache = null!,
         }, config);
         
         // Get user1 and user2 in the same room
@@ -472,7 +469,6 @@ public class MatchingTests : GameServerTest
                 Match = match,
                 Token = token1,
                 GuidChecker = null!,
-                Cache = null!,
             }, config);
             GameRoom? user1Room = match.RoomAccessor.GetRoomByUser(user1);
             Assert.That(user1Room, Is.Not.Null);
@@ -488,7 +484,6 @@ public class MatchingTests : GameServerTest
                 Match = match,
                 Token = token2,
                 GuidChecker = null!,
-                Cache = null!,
             }, config);
             GameRoom? user1Room = match.RoomAccessor.GetRoomByUser(user1);
             GameRoom? user2Room = match.RoomAccessor.GetRoomByUser(user2);
@@ -529,8 +524,8 @@ public class MatchingTests : GameServerTest
         Token token1 = context.CreateToken(user1);
         Token token2 = context.CreateToken(user2);
 
-        match.ExecuteMethod("CreateRoom", roomData, context.GetDataContext(token1), config);
-        match.ExecuteMethod("CreateRoom", roomData, context.GetDataContext(token2), config);
+        match.ExecuteMethod("CreateRoom", roomData, this.GetDataContext(context.Database, token1, match), config);
+        match.ExecuteMethod("CreateRoom", roomData, this.GetDataContext(context.Database, token2, match), config);
         
         // Tell user2 to try to find a room
         Response response = match.ExecuteMethod("FindBestRoom", new SerializedRoomData
@@ -543,7 +538,114 @@ public class MatchingTests : GameServerTest
                 (int)RoomSlotType.Online,
                 1337,
             ],
-        }, context.GetDataContext(token2), config);
+        }, this.GetDataContext(context.Database, token2, match), config);
         Assert.That(response.StatusCode, Is.EqualTo(NotFound));
+    }
+
+    [Test]
+    public void PlayerReportingSmallerRoomIsSplitFromOthers()
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser host = context.CreateUser();
+        GameUser guest = context.CreateUser();
+        DataContext hostContext = this.GetDataContext(context.Database, context.CreateToken(host), match);
+        DataContext guestContext = this.GetDataContext(context.Database, context.CreateToken(guest), match);
+
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), hostContext, config);
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [host.Username, guest.Username] }, hostContext, config);
+        Assert.That(match.RoomAccessor.GetRoomByUser(host), Is.SameAs(match.RoomAccessor.GetRoomByUser(guest)));
+
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [guest.Username] }, guestContext, config);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(match.RoomAccessor.GetRoomByUser(host)!.PlayerIds.Select(p => p.Username), Is.EqualTo(new[] { host.Username }));
+            Assert.That(match.RoomAccessor.GetRoomByUser(guest)!.PlayerIds.Select(p => p.Username), Is.EqualTo(new[] { guest.Username }));
+        });
+    }
+
+    [TestCase(TokenGame.LittleBigPlanetVita, TokenPlatform.Vita, OK)]
+    [TestCase(TokenGame.LittleBigPlanet2, TokenPlatform.PS3, Unauthorized)]
+    public void GuestUpdateDoesntChangeRoom(TokenGame game, TokenPlatform platform, HttpStatusCode expectedStatus)
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser host = context.CreateUser();
+        GameUser guest = context.CreateUser();
+        DataContext hostContext = this.GetDataContext(context.Database, context.CreateToken(host, TokenType.Game, game, platform), match);
+        DataContext guestContext = this.GetDataContext(context.Database, context.CreateToken(guest, TokenType.Game, game, platform), match);
+
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData { _Slot = [(int)RoomSlotType.Online, 17], RoomState = RoomState.Loading }, hostContext, config);
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [host.Username, guest.Username] }, hostContext, config);
+
+        Response response = match.ExecuteMethod("UpdateMyPlayerData", new SerializedRoomData
+        {
+            _Slot = [(int)RoomSlotType.Pod, 0],
+            RoomState = RoomState.Idle,
+        }, guestContext, config);
+
+        GameRoom room = match.RoomAccessor.GetRoomByUser(guest)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(response.StatusCode, Is.EqualTo(expectedStatus));
+            Assert.That(room.HostId.Id, Is.EqualTo(host.UserId));
+            Assert.That(room.LevelType, Is.EqualTo(RoomSlotType.Online));
+            Assert.That(room.LevelId, Is.EqualTo(17));
+            Assert.That(room.RoomState, Is.EqualTo(RoomState.Loading));
+        });
+    }
+
+    [Test]
+    public void OfflinePlayerDoesntLeaveGhostRoomBehind()
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser user = context.CreateUser();
+        DataContext userContext = this.GetDataContext(context.Database, context.CreateToken(user), match);
+
+        // Same sequence a Vita sends when going offline and then back online
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), userContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = ["Offline_Player"] }, userContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = ["Offline_Player"] }, userContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [user.Username] }, userContext, config);
+
+        List<GameRoom> rooms = match.RoomAccessor.GetAllRooms().ToList();
+        Assert.That(rooms, Has.Count.EqualTo(1));
+        Assert.That(rooms[0].PlayerIds.Select(p => p.Username), Is.EqualTo(new[] { user.Username }));
+    }
+
+    [Test]
+    public void OfflinePlayerDoesntKeepRoomAliveWhenUserIsMoved()
+    {
+        using TestContext context = this.GetServer(false);
+        GameServerConfig config = new();
+        MatchService match = new(Logger);
+        match.Initialize();
+
+        GameUser host = context.CreateUser();
+        GameUser guest = context.CreateUser();
+        DataContext hostContext = this.GetDataContext(context.Database, context.CreateToken(host), match);
+        DataContext guestContext = this.GetDataContext(context.Database, context.CreateToken(guest), match);
+
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), hostContext, config);
+        match.ExecuteMethod("CreateRoom", new SerializedRoomData(), guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = ["Offline_Player"] }, guestContext, config);
+        match.ExecuteMethod("UpdatePlayersInRoom", new SerializedRoomData { Players = [host.Username, guest.Username] }, hostContext, config);
+
+        List<GameRoom> rooms = match.RoomAccessor.GetAllRooms().ToList();
+        Assert.That(rooms, Has.Count.EqualTo(1));
+        Assert.That(rooms[0].PlayerIds, Has.Count.EqualTo(2));
     }
 }

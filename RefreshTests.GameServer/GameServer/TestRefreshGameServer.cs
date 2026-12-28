@@ -14,8 +14,8 @@ using Refresh.Core.Types.Categories;
 using Refresh.Core.Types.Data;
 using Refresh.GameServer;
 using Refresh.Database;
-using RefreshTests.GameServer.Logging;
 using RefreshTests.GameServer.Time;
+using Refresh.GameServer.Middlewares;
 
 namespace RefreshTests.GameServer.GameServer;
 
@@ -30,6 +30,7 @@ public class TestRefreshGameServer : RefreshGameServer
     }
 
     public GameServerConfig GameServerConfig => this._configStore.GameServer;
+    public EndpointRateLimitConfig EndpointRateLimitConfig => this._configStore.EndpointRateLimits;
 
     public override void Start()
     {
@@ -48,18 +49,13 @@ public class TestRefreshGameServer : RefreshGameServer
             Behaviour = new DirectLoggingBehaviour(),
             MaxLevel = LogLevel.Trace,
         };
-
-        List<ILoggerSink> sinks = new(1)
-        {
-            new NUnitSink(),
-        };
         
-        return (logConfig, sinks);
+        return (logConfig, null);
     }
 
     protected override void SetupMiddlewares()
     {
-        
+        this.Server.AddMiddleware<PspStatusOverwriteMiddleware>();
     }
 
     protected override void SetupServices()
@@ -74,7 +70,6 @@ public class TestRefreshGameServer : RefreshGameServer
         this.Server.AddService<GuidCheckerService>();
         this.Server.AddService<SmtpService>();
         this.Server.AddService<RoleService>();
-        this.Server.AddService<CacheService>();
         
         // Must always be last, see comment in RefreshGameServer
         this.Server.AddService<DataContextService>();

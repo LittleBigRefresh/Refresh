@@ -5,6 +5,8 @@ using Bunkum.Protocols.Http.Direct;
 using JetBrains.Annotations;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
+using Refresh.Core.Configuration;
+using Refresh.Core.Importing;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database;
 using Refresh.Database.Models.Users;
@@ -18,6 +20,9 @@ using Refresh.Database.Models.Playlists;
 using Refresh.Interfaces.APIv3.Endpoints.DataTypes.Request;
 using Refresh.Database.Models.Photos;
 using Microsoft.EntityFrameworkCore;
+using Refresh.Interfaces.Game.Types.Report;
+using Refresh.Database.Models.Reports;
+using RefreshTests.GameServer.AipiServer;
 
 namespace RefreshTests.GameServer;
 
@@ -56,7 +61,7 @@ public class TestContext : IDisposable
         int tokenExpirySeconds = GameDatabaseContext.DefaultTokenExpirySeconds,
         string? ipAddress = null)
     {
-        return this.GetAuthenticatedClient(type, game, platform, out _, user, tokenExpirySeconds, ipAddress);
+        return this.GetAuthenticatedClient(type, game, platform, out string _, user, tokenExpirySeconds, ipAddress);
     }
 
     public HttpClient GetAuthenticatedClient(TokenType type, out string tokenData,
@@ -86,23 +91,39 @@ public class TestContext : IDisposable
         int tokenExpirySeconds = GameDatabaseContext.DefaultTokenExpirySeconds, 
         string? ipAddress = null)
     {
-        user ??= this.CreateUser();
-
-        Token token = this.Database.GenerateTokenForUser(user, type, game, platform, ipAddress ?? "0.0.0.0", tokenExpirySeconds);
+        Token token = this.GenerateToken(user, type, game, platform, ipAddress, tokenExpirySeconds);
         tokenData = token.TokenData;
-        
+        return this.GetAuthenticatedClient(token.TokenData, type);
+    }
+
+    public HttpClient GetAuthenticatedClient(TokenType type, TokenGame game, TokenPlatform platform, out Token token,
+        GameUser? user = null,
+        int tokenExpirySeconds = GameDatabaseContext.DefaultTokenExpirySeconds, 
+        string? ipAddress = null)
+    {
+        token = this.GenerateToken(user, type, game, platform, ipAddress, tokenExpirySeconds);
+        return this.GetAuthenticatedClient(token.TokenData, type);
+    }
+
+    public HttpClient GetAuthenticatedClient(string tokenData, TokenType type)
+    {
         HttpClient client = this.Listener.GetClient();
 
         if (type == TokenType.Game)
         {
-            client.DefaultRequestHeaders.Add("Cookie", "MM_AUTH=" + token.TokenData);
+            client.DefaultRequestHeaders.Add("Cookie", "MM_AUTH=" + tokenData);
         }
         else
         {
-            client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", token.TokenData);
+            client.DefaultRequestHeaders.TryAddWithoutValidation("Authorization", tokenData);
         }
 
         return client;
+    }
+
+    public Token GenerateToken(GameUser? user, TokenType type, TokenGame game, TokenPlatform platform, string? ipAddress, int tokenExpirySeconds)
+    {
+        return this.Database.GenerateTokenForUser(user ?? this.CreateUser(), type, game, platform, ipAddress ?? "0.0.0.0", tokenExpirySeconds);
     }
 
     public GameUser CreateUser(string? username = null, GameUserRole role = GameUserRole.User, bool verifyEmail = true)
@@ -110,7 +131,7 @@ public class TestContext : IDisposable
         username ??= this.UserIncrement.ToString();
         
         GameUser user = this.Database.CreateUser(username, $"{username}@{username}.local");
-        if (role != GameUserRole.User) this.Database.SetUserRole(user, role);
+        if (user.Role != role) this.Database.SetUserRole(user, role);
         if (verifyEmail) this.Database.VerifyUserEmail(user);
         this.Database.Entry(user).State = EntityState.Unchanged;
 
@@ -141,6 +162,17 @@ public class TestContext : IDisposable
             Title = title,
             Description = description,
             RootResource = "0",
+        };
+
+        GameLevel level = this.Database.AddLevel(levelRequest, gameVersion, author);
+        return level;
+    }
+
+    public GameLevel CreateLevelWithRootResource(GameUser author, string rootResource, TokenGame gameVersion = TokenGame.LittleBigPlanet1)
+    {
+        GameLevelRequest levelRequest = new()
+        {
+            RootResource = rootResource,
         };
 
         GameLevel level = this.Database.AddLevel(levelRequest, gameVersion, author);
@@ -189,17 +221,17 @@ public class TestContext : IDisposable
         }
     }
 
-    public GameScore SubmitScore(int score, byte type, GameLevel level, GameUser user, TokenGame game, TokenPlatform platform, IList<GameUser>? players = null)
+    public GameScore SubmitScore(int score, byte type, GameLevel level, GameUser user, TokenGame game, TokenPlatform platform, List<GameUser>? players = null)
     {
         SerializedScore scoreObject = new()
         {
             Host = true,
             Score = score,
             ScoreType = type,
+            PlayerUsernames = players?.Select(u => u.Username).ToList() ?? [user.Username],
         };
-        
-        players ??= [user];
-        GameScore submittedScore = this.Database.SubmitScore(scoreObject, user, level, game, platform, players);
+
+        GameScore submittedScore = this.Database.SubmitScore(scoreObject, user, level, game, platform);
         Assert.That(submittedScore, Is.Not.Null);
 
         return submittedScore;
@@ -215,21 +247,74 @@ public class TestContext : IDisposable
         return this.Database.CreatePlaylist(author, playlist);
     }
 
+    public SerializedReportPlayer CreateGriefReportPlayer(string username, int playerNum)
+    {
+        return new()
+        {
+            PlayerNumber = playerNum,
+            Username = username,
+            Rectangle = new SerializedReportRect
+            {
+                Top = 10,
+                Left = 10,
+                Bottom = 20,
+                Right = 20,
+            },
+            Reporter = true,
+            IngameNow = true,
+            Text = "Some text",
+            ScreenRect = new SerializedReportScreenRect
+            {
+                Rect = new SerializedReportRect
+                {
+                    Top = 10,
+                    Left = 10,
+                    Bottom = 20,
+                    Right = 20,
+                },
+            },
+        };
+    }
+
+    public SerializedGriefReport CreateGriefReport(string imageHash, GameLevel level, SerializedReportPlayer[] players)
+    {
+        return new()
+        {
+            InfoBubble = [],
+            Type = GriefReportType.TermsOfService,
+            Marqee = new SerializedReportMarqee
+            {
+                Rect = new SerializedReportRect
+                {
+                    Top = 10,
+                    Left = 10,
+                    Bottom = 20,
+                    Right = 20,
+                },
+            },
+            LevelOwner = level.Publisher!.Username,
+            LevelType = "user",
+            LevelId = level.LevelId,
+            JpegHash = imageHash,
+            Players = players,
+            ScreenElements = new SerializedReportScreenElements(),
+        };
+    }
+
     [Pure]
     public TService GetService<TService>() where TService : Service => this.Server.Value.GetService<TService>();
 
-    public DataContext GetDataContext(Token? token = null)
+    public DataContext GetDataContext(Token? token = null, IDataStore? dataStore = null)
     {
         return new DataContext
         {
             Database = this.Database,
             Logger = this.Server.Value.Logger,
-            DataStore = (IDataStore)this.GetService<StorageService>()
+            DataStore = dataStore ?? (IDataStore)this.GetService<StorageService>()
                 .AddParameterToEndpoint(null!, new BunkumParameterInfo(typeof(IDataStore), ""), null!)!,
             Match = this.GetService<MatchService>(),
             Token = token,
             GuidChecker = this.GetService<GuidCheckerService>(),
-            Cache = this.GetService<CacheService>(),
         };
     }
     
@@ -240,6 +325,7 @@ public class TestContext : IDisposable
             Database = this.Database,
             Logger = this.Server.Value.Logger,
             DataStore = this.GetDataStore(),
+            TimeProvider = this.Time,
         };
     }
 
@@ -247,6 +333,28 @@ public class TestContext : IDisposable
     {
         return (IDataStore)this.GetService<StorageService>()
             .AddParameterToEndpoint(null!, new BunkumParameterInfo(typeof(IDataStore), ""), null!)!;
+    }
+
+    public AipiService SetupAipi(float threshold, string[] bannedTags, bool autoRestrict = false)
+    {
+        TestRefreshGameServer server = this.Server.Value;
+        server.Server.AddEndpointGroup<TestAipiEndpoints>();
+        ImportService importer = server.GetService<ImportService>();
+
+        IntegrationConfig integration = new()
+        {
+            AipiEnabled = true,
+            AipiThreshold = threshold,
+            AipiBannedTags = bannedTags,
+            AipiRestrictAccountOnDetection = autoRestrict,
+            DiscordStaffWebhookEnabled = false,
+        };
+
+        AipiService aipi = new(server.Logger, integration, importer, null, this.Http);
+        aipi.Initialize();
+        server.Server.AddService(aipi);
+
+        return aipi;
     }
 
     public void Dispose()

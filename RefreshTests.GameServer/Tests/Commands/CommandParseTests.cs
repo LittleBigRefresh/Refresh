@@ -1,8 +1,8 @@
 using NotEnoughLogs;
+using NotEnoughLogs.Behaviour;
 using Refresh.Core.Configuration;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Commands;
-using RefreshTests.GameServer.Logging;
 
 namespace RefreshTests.GameServer.Tests.Commands;
 
@@ -20,7 +20,7 @@ public class CommandParseTests : GameServerTest
 	[Test]
 	public void ParsingTest()
 	{
-		using Logger logger = new([new NUnitSink()]);
+		using Logger logger = GameServerTest.Logger;
 		CommandService service = new(logger, new PlayNowService(logger, new PresenceService(logger, new IntegrationConfig())));
         
 		ParseTest(service, "/parse test", "parse", "test");
@@ -31,7 +31,7 @@ public class CommandParseTests : GameServerTest
 	[Test]
 	public void NoSlashThrows()
 	{
-		using Logger logger = new([new NUnitSink()]);
+		using Logger logger = GameServerTest.Logger;
 		CommandService service = new(logger, new PlayNowService(logger, new PresenceService(logger, new IntegrationConfig())));
 
 		Assert.That(() => _ = service.ParseCommand("parse test"), Throws.InstanceOf<FormatException>());
@@ -40,7 +40,7 @@ public class CommandParseTests : GameServerTest
 	[Test]
 	public void BlankCommandThrows()
 	{
-		using Logger logger = new([new NUnitSink()]);
+		using Logger logger = GameServerTest.Logger;
 		CommandService service = new(logger, new PlayNowService(logger, new PresenceService(logger, new IntegrationConfig())));
 
 		Assert.That(() => _ = service.ParseCommand("/ test"), Throws.InstanceOf<FormatException>());

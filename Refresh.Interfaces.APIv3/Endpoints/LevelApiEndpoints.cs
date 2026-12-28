@@ -1,19 +1,18 @@
 using AttribDoc.Attributes;
 using Bunkum.Core;
 using Bunkum.Core.Endpoints;
-using Bunkum.Core.RateLimit;
 using Bunkum.Core.Storage;
 using Bunkum.Protocols.Http;
 using Refresh.Common.Constants;
 using Refresh.Common.Verification;
 using Refresh.Core.Authentication.Permission;
 using Refresh.Core.Configuration;
-using Refresh.Core.RateLimits.Levels;
-using Refresh.Core.RateLimits.Playlists;
-using Refresh.Core.RateLimits.Presence;
-using Refresh.Core.RateLimits.Relations;
+using Refresh.Core.RateLimits.EndpointRateLimiting;
 using Refresh.Core.Services;
 using Refresh.Core.Types.Data;
+using Refresh.Core.Types.Assets.Validation;
+using Refresh.Core.Helpers;
+using Refresh.Core.Importing;
 using Refresh.Database;
 using Refresh.Database.Models.Authentication;
 using Refresh.Database.Models.Levels;
@@ -32,8 +31,7 @@ public class LevelApiEndpoints : EndpointGroup
     [ApiV3Endpoint("levels/id/{id}"), Authentication(false)]
     [DocSummary("Gets an individual level by a numerical ID")]
     [DocError(typeof(ApiNotFoundError), "The level cannot be found")]
-    [RateLimitSettings(SingleLevelEndpointLimits.TimeoutDuration, SingleLevelEndpointLimits.ApiRequestAmount, 
-                                SingleLevelEndpointLimits.BlockDuration, SingleLevelEndpointLimits.ApiRequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiGetSingleLevel)]
     public ApiResponse<ApiGameLevelResponse> GetLevelById(RequestContext context, GameDatabaseContext database,
         IDataStore dataStore,
         [DocSummary("The ID of the level")] int id, DataContext dataContext)
@@ -47,8 +45,7 @@ public class LevelApiEndpoints : EndpointGroup
     [ApiV3Endpoint("levels/hash/{hash}"), Authentication(false)]
     [DocSummary("Gets an individual level by the level's RootResource hash")]
     [DocError(typeof(ApiNotFoundError), "The level cannot be found")]
-    [RateLimitSettings(SingleLevelEndpointLimits.TimeoutDuration, SingleLevelEndpointLimits.ApiRequestAmount, 
-                                SingleLevelEndpointLimits.BlockDuration, SingleLevelEndpointLimits.ApiRequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiGetSingleLevel)]
     public ApiResponse<ApiGameLevelResponse> GetLevelByRootResource(RequestContext context, GameDatabaseContext database,
         IDataStore dataStore,
         [DocSummary("The RootResource hash of the level")] string hash, DataContext dataContext)
@@ -63,9 +60,10 @@ public class LevelApiEndpoints : EndpointGroup
     [DocSummary("Edits a level by the level's numerical ID")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
     [DocError(typeof(ApiAuthenticationError), ApiAuthenticationError.NoPermissionsForObjectWhen)]
-    [RateLimitSettings(420, 8, 300, "level-update-api")]
+    [EndpointRateLimit(EndpointBucketId.ApiEditLevel)]
     public ApiResponse<ApiGameLevelResponse> EditLevelById(RequestContext context, GameUser user,
-        [DocSummary("The ID of the level")] int id, ApiEditLevelRequest body, DataContext dataContext, GameServerConfig config)
+        [DocSummary("The ID of the level")] int id, ApiEditLevelRequest body, DataContext dataContext, GameServerConfig config,
+        AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -76,8 +74,22 @@ public class LevelApiEndpoints : EndpointGroup
         if (level.Publisher?.UserId != dataContext.User!.UserId) 
             return ApiAuthenticationError.NoPermissionsForObject;
 
-        (body.IconHash, ApiError? iconError) = body.IconHash.ValidateIcon(dataContext);
-        if (iconError != null) return iconError;
+        // Only validate icon if it should be updated, and it has actually changed
+        if (body.IconHash != null && body.IconHash != level.IconHash)
+        {
+            ValidatedAssetResult iconResult = ResourceValidationHelper.ValidateReference(new(body.IconHash, dataContext, importer, aipi)
+            {
+                MustBeTexture = true,
+                AssetContextTypeStr = "icon",
+                GameToUseIn = level.GameVersion, // Only allow icons which are valid in this level's game
+            }, context.Logger);
+            body.IconHash = iconResult.NewAssetRef;
+            
+            if (iconResult.Status != OK)
+            {
+                return new ApiError(iconResult.ErrorMessage ?? "There was an issue with your new level icon", iconResult.Status);
+            }
+        }
         
         // Trim title and description
         if (body.Title != null && body.Title.Length > UgcLimits.TitleLimit) 
@@ -95,6 +107,7 @@ public class LevelApiEndpoints : EndpointGroup
     [DocSummary("Deletes a level by the level's numerical ID")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
     [DocError(typeof(ApiAuthenticationError), ApiAuthenticationError.NoPermissionsForObjectWhen)]
+    [EndpointRateLimit(EndpointBucketId.DeleteLevel)]
     public ApiOkResponse DeleteLevelById(RequestContext context, GameDatabaseContext database, GameUser user, DataContext dataContext,
         [DocSummary("The ID of the level")] int id)
     {
@@ -105,7 +118,6 @@ public class LevelApiEndpoints : EndpointGroup
             return ApiAuthenticationError.NoPermissionsForObject;
 
         database.DeleteLevel(level);
-        dataContext.Cache.RemoveLevelData(level);
 
         return new ApiOkResponse();
     }
@@ -113,8 +125,7 @@ public class LevelApiEndpoints : EndpointGroup
     [ApiV3Endpoint("levels/id/{id}/setAsOverride", HttpMethods.Post)]
     [DocSummary("Marks the level to show in the next slot list gotten from the game")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
-    [RateLimitSettings(LevelOverrideEndpointLimits.TimeoutDuration, LevelOverrideEndpointLimits.RequestAmount, 
-                            LevelOverrideEndpointLimits.BlockDuration, LevelOverrideEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiOverrideLevel)]
     public ApiOkResponse SetLevelAsOverrideById(RequestContext context, 
         GameDatabaseContext database, 
         GameUser user, 
@@ -133,8 +144,7 @@ public class LevelApiEndpoints : EndpointGroup
     [ApiV3Endpoint("levels/hash/{hash}/setAsOverride", HttpMethods.Post)]
     [DocSummary("Marks the level hash to show in the next slot list gotten from the game")]
     [DocError(typeof(ApiValidationError), ApiValidationError.HashInvalidErrorWhen)]
-    [RateLimitSettings(LevelOverrideEndpointLimits.TimeoutDuration, LevelOverrideEndpointLimits.RequestAmount, 
-                            LevelOverrideEndpointLimits.BlockDuration, LevelOverrideEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.ApiOverrideLevel)]
     public ApiOkResponse SetLevelAsOverrideByHash(RequestContext context, GameDatabaseContext database, GameUser user,
         PlayNowService service, PresenceService presenceService, [DocSummary("The hash of level root resource")] string hash)
     {
@@ -151,7 +161,7 @@ public class LevelApiEndpoints : EndpointGroup
     [ApiV3Endpoint("levels/id/{id}/relations"), MinimumRole(GameUserRole.Restricted)]
     [DocSummary("Gets your relations to a level by it's ID")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
-    [RateLimitSettings(420, 20, 300, "legacy-own-level-relations-api")] // no longer used by refresh-web, so count should be low for now
+    [EndpointRateLimit(EndpointBucketId.ApiGetOwnRelationsToLevel)]
     public ApiResponse<ApiGameLevelOwnRelationsResponse> GetLevelRelationsOfUser(RequestContext context, DataContext dataContext, GameUser user,
         [DocSummary("The ID of the level")] int id)
     {
@@ -164,8 +174,7 @@ public class LevelApiEndpoints : EndpointGroup
     [ApiV3Endpoint("levels/id/{id}/heart", HttpMethods.Post)]
     [DocSummary("Adds a specific level by its ID to your hearted levels")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
-    [RateLimitSettings(CommonRelationEndpointLimits.TimeoutDuration, CommonRelationEndpointLimits.RequestAmount, 
-                            CommonRelationEndpointLimits.BlockDuration, CommonRelationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.HeartLevel)]
     public ApiOkResponse HeartLevel(RequestContext context, GameDatabaseContext database, GameUser user,
         [DocSummary("The ID of the level")] int id, DataContext dataContext, GameServerConfig config) 
     {
@@ -176,15 +185,13 @@ public class LevelApiEndpoints : EndpointGroup
         if (level == null) return ApiNotFoundError.LevelMissingError;
 
         database.FavouriteLevel(level, user);
-        dataContext.Cache.UpdateLevelHeartedStatusByUser(user, level, true, database);
         return new ApiOkResponse();
     }
 
     [ApiV3Endpoint("levels/id/{id}/unheart", HttpMethods.Post)]
     [DocSummary("Removes a specific level by its ID from your hearted levels")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
-    [RateLimitSettings(CommonRelationEndpointLimits.TimeoutDuration, CommonRelationEndpointLimits.RequestAmount, 
-                            CommonRelationEndpointLimits.BlockDuration, CommonRelationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.HeartLevel)]
     public ApiOkResponse UnheartLevel(RequestContext context, GameDatabaseContext database, GameUser user,
         [DocSummary("The ID of the level")] int id, DataContext dataContext, GameServerConfig config) 
     {
@@ -195,15 +202,13 @@ public class LevelApiEndpoints : EndpointGroup
         if (level == null) return ApiNotFoundError.LevelMissingError;
 
         database.UnfavouriteLevel(level, user);
-        dataContext.Cache.UpdateLevelHeartedStatusByUser(user, level, false, database);
         return new ApiOkResponse();
     }
 
     [ApiV3Endpoint("levels/id/{id}/queue", HttpMethods.Post)]
     [DocSummary("Adds a specific level by its ID to your queue")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
-    [RateLimitSettings(CommonRelationEndpointLimits.TimeoutDuration, CommonRelationEndpointLimits.RequestAmount, 
-                            CommonRelationEndpointLimits.BlockDuration, CommonRelationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.QueueLevel)]
     public ApiOkResponse QueueLevel(RequestContext context, GameDatabaseContext database, GameUser user,
         [DocSummary("The ID of the level")] int id, DataContext dataContext) 
     {
@@ -211,7 +216,6 @@ public class LevelApiEndpoints : EndpointGroup
         if (level == null) return ApiNotFoundError.LevelMissingError;
 
         bool success = database.QueueLevel(level, user);
-        dataContext.Cache.UpdateLevelQueuedStatusByUser(user, level, true, database);
 
         // Only give pin if the level was queued without having already been queued.
         // Won't protect against spam, but this way the pin objective is more accurately implemented.
@@ -224,8 +228,7 @@ public class LevelApiEndpoints : EndpointGroup
     [ApiV3Endpoint("levels/id/{id}/dequeue", HttpMethods.Post)]
     [DocSummary("Removes a specific level by its ID from your queue")]
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
-    [RateLimitSettings(CommonRelationEndpointLimits.TimeoutDuration, CommonRelationEndpointLimits.RequestAmount, 
-                            CommonRelationEndpointLimits.BlockDuration, CommonRelationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.QueueLevel)]
     public ApiOkResponse DequeueLevel(RequestContext context, GameDatabaseContext database, GameUser user,
         [DocSummary("The ID of the level")] int id, DataContext dataContext) 
     {
@@ -233,19 +236,16 @@ public class LevelApiEndpoints : EndpointGroup
         if (level == null) return ApiNotFoundError.LevelMissingError;
 
         database.DequeueLevel(level, user);
-        dataContext.Cache.UpdateLevelQueuedStatusByUser(user, level, false, database);
         return new ApiOkResponse();
     }
 
     [ApiV3Endpoint("levels/queued/clear", HttpMethods.Post)]
     [DocSummary("Clears your level queue")]
-    [RateLimitSettings(CommonRelationEndpointLimits.TimeoutDuration, CommonRelationEndpointLimits.RequestAmount, 
-                            CommonRelationEndpointLimits.BlockDuration, CommonRelationEndpointLimits.RequestBucket)]
+    [EndpointRateLimit(EndpointBucketId.QueueLevel)]
     public ApiOkResponse ClearQueuedLevels(RequestContext context, GameDatabaseContext database,
         GameUser user, DataContext dataContext) 
     {
         database.ClearQueue(user);
-        dataContext.Cache.ClearQueueByUser(user);
         return new ApiOkResponse();
     }
 }

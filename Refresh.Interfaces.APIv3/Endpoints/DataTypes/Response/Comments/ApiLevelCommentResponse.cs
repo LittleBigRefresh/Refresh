@@ -11,8 +11,8 @@ public class ApiLevelCommentResponse : IApiResponse, IDataConvertableFrom<ApiLev
 {
     public required int CommentId { get; set; }
     public required string Content { get; set; }
-    public required ApiMinimalUserResponse Publisher { get; set; }
-    public required ApiMinimalLevelResponse Level { get; set; }
+    public required ApiGameUserResponse Publisher { get; set; }
+    public required ApiGameLevelResponse Level { get; set; }
     public required ApiRatingResponse Rating { get; set; }
     public required DateTimeOffset Timestamp { get; set; }
     
@@ -24,8 +24,8 @@ public class ApiLevelCommentResponse : IApiResponse, IDataConvertableFrom<ApiLev
         {
             CommentId = old.SequentialId,
             Content = old.Content,
-            Publisher = ApiMinimalUserResponse.FromOld(old.Author, dataContext)!,
-            Level = ApiMinimalLevelResponse.FromOld(old.Level, dataContext)!,
+            Publisher = ApiGameUserResponse.FromOld(old.Author, dataContext)!,
+            Level = ApiGameLevelResponse.FromOld(old.Level, dataContext)!,
             Rating = ApiRatingResponse.FromRating
             (
                 dataContext.Database.GetTotalRatingsForLevelComment(old, RatingType.Yay),

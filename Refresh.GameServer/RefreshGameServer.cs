@@ -130,6 +130,7 @@ public class RefreshGameServer : RefreshServer
         this.Server.AddMiddleware(new DigestMiddleware(this._configStore.GameServer));
         this.Server.AddMiddleware<CrossOriginMiddleware>();
         this.Server.AddMiddleware<PspVersionMiddleware>();
+        this.Server.AddMiddleware<PspStatusOverwriteMiddleware>();
         this.Server.AddMiddleware(new PresenceAuthenticationMiddleware(this._configStore.Integration!));
         this.Server.AddMiddleware<RequestStatisticTrackingMiddleware>();
     }
@@ -142,7 +143,7 @@ public class RefreshGameServer : RefreshServer
     protected override void SetupServices()
     {
         this.Server.AddService<TimeProviderService>(this.GetTimeProvider());
-        this.Server.AddService<GameRateLimitService>(new RateLimiter(new RateLimitSettings(90, 380, 45, "global")));
+        this.Server.AddService<GameRateLimitService>();
         this.Server.AddService<CategoryService>();
         this.Server.AddService(new MatchService(this.Server.Logger, this._configStore.GameServer));
         this.Server.AddService<ImportService>();
@@ -150,9 +151,15 @@ public class RefreshGameServer : RefreshServer
         this.Server.AddService(new GuidCheckerService(this._configStore.GameServer, this.Server.Logger));
         this.Server.AddAutoDiscover(serverBrand: $"{this._configStore.GameServer.InstanceName} (Refresh)",
             baseEndpoint: GameEndpointAttribute.BaseRoute[..^1],
-            usesCustomDigestKey: true,
             serverDescription: this._configStore.GameServer.InstanceDescription,
-            bannerImageUrl: "https://github.com/LittleBigRefresh/Branding/blob/main/logos/refresh_type.png?raw=true");
+            bannerImageUrl: "https://github.com/LittleBigRefresh/Branding/blob/main/logos/refresh_type.png?raw=true",
+            serverOwner: this._configStore.ContactInfo.AdminName,
+            usesCustomDigestKey: true,
+            digestKeys: new()
+            {
+                Sha1 = this._configStore.GameServer.Sha1DigestKeys.First(),
+                Hmac = this._configStore.GameServer.HmacDigestKeys.First(),
+            });
         
 #pragma warning disable CA1825
 #pragma warning disable CA1861
@@ -169,7 +176,6 @@ public class RefreshGameServer : RefreshServer
         this.Server.AddService<CommandService>();
         this.Server.AddService<ChallengeGhostRateLimitService>();
         this.Server.AddService<DiscordStaffService>();
-        this.Server.AddService<CacheService>();
 
         if(this._configStore.Integration!.AipiEnabled)
             this.Server.AddService<AipiService>();
@@ -189,7 +195,7 @@ public class RefreshGameServer : RefreshServer
 
     protected virtual void SetupWorkers()
     {
-        this.WorkerManager = RefreshWorkerManager.Create(this.Logger, this._dataStore, this._databaseProvider);
+        this.WorkerManager = RefreshWorkerManager.Create(this.Logger, this._dataStore, this._databaseProvider, this.GetTimeProvider());
         
         if (this._configStore.Integration.DiscordWebhookEnabled && this._configStore.GameServer.PermitShowingOnlineUsers)
         {
@@ -239,6 +245,7 @@ public class RefreshGameServer : RefreshServer
         
         ImageImporter importer = new();
         importer.ImportFromDataStore(context, this._dataStore);
+        context.Dispose();
     }
 
     public void FlagModdedLevels()
@@ -260,6 +267,7 @@ public class RefreshGameServer : RefreshServer
         }
         
         context.SetLevelModdedStatuses(statuses);
+        context.Dispose();
     }
     
     public void CreateUser(string username, string emailAddress)
@@ -267,12 +275,14 @@ public class RefreshGameServer : RefreshServer
         using GameDatabaseContext context = this.GetContext();
         GameUser user = context.CreateUser(username, emailAddress);
         context.VerifyUserEmail(user);
+        context.Dispose();
     }
     
     public void SetUserAsRole(GameUser user, GameUserRole role)
     {
         using GameDatabaseContext context = this.GetContext();
         context.SetUserRole(user, role);
+        context.Dispose();
     }
     
     public bool DisallowUser(string username, string? reason)
@@ -280,6 +290,7 @@ public class RefreshGameServer : RefreshServer
         using GameDatabaseContext context = this.GetContext();
         
         (DisallowedUser disallowed, bool success) = context.DisallowUser(username, reason ?? "");
+        context.Dispose();
         return success;
     }
     
@@ -287,7 +298,9 @@ public class RefreshGameServer : RefreshServer
     {
         using GameDatabaseContext context = this.GetContext();
         
-        return context.ReallowUser(username);
+        bool reallowed = context.ReallowUser(username);
+        context.Dispose();
+        return reallowed;
     }
 
     public bool DisallowEmailAddress(string address, string? reason)
@@ -295,6 +308,7 @@ public class RefreshGameServer : RefreshServer
         using GameDatabaseContext context = this.GetContext();
 
         (DisallowedEmailAddress disallowed, bool success) = context.DisallowEmailAddress(address, reason ?? "");
+        context.Dispose();
         return success;
     }
     
@@ -302,7 +316,9 @@ public class RefreshGameServer : RefreshServer
     {
         using GameDatabaseContext context = this.GetContext();
 
-        return context.ReallowEmailAddress(address);
+        bool reallowed = context.ReallowEmailAddress(address);
+        context.Dispose();
+        return reallowed;
     }
 
     public bool DisallowEmailDomain(string domain, string? reason)
@@ -310,6 +326,7 @@ public class RefreshGameServer : RefreshServer
         using GameDatabaseContext context = this.GetContext();
 
         (DisallowedEmailDomain disallowed, bool success) = context.DisallowEmailDomain(domain, reason ?? "");
+        context.Dispose();
         return success;
     }
     
@@ -317,7 +334,9 @@ public class RefreshGameServer : RefreshServer
     {
         using GameDatabaseContext context = this.GetContext();
 
-        return context.ReallowEmailDomain(domain);
+        bool reallowed = context.ReallowEmailDomain(domain);
+        context.Dispose();
+        return reallowed;
     }
 
     public bool DisallowAsset(string hash, GameAssetType? type, string? reason)
@@ -326,6 +345,7 @@ public class RefreshGameServer : RefreshServer
         type ??= context.GetAssetFromHash(hash)?.AssetType;
 
         (DisallowedAsset disallowed, bool success) = context.DisallowAsset(hash, type ?? GameAssetType.Unknown, reason ?? "");
+        context.Dispose();
         return success;
     }
     
@@ -333,31 +353,37 @@ public class RefreshGameServer : RefreshServer
     {
         using GameDatabaseContext context = this.GetContext();
 
-        return context.ReallowAsset(hash);
+        bool reallowed = context.ReallowAsset(hash);
+        context.Dispose();
+        return reallowed;
     }
 
     public void RenameUser(GameUser user, string newUsername, bool force = false)
     {
         using GameDatabaseContext context = this.GetContext();
         context.RenameUser(user, newUsername, force);
+        context.Dispose();
     }
     
     public void DeleteUser(GameUser user)
     {
         using GameDatabaseContext context = this.GetContext();
         context.DeleteUser(user);
+        context.Dispose();
     }
     
     public void FullyDeleteUser(GameUser user)
     {
         using GameDatabaseContext context = this.GetContext();
         context.FullyDeleteUser(user);
+        context.Dispose();
     }
     
     public void MarkAllReuploads(GameUser user)
     {
         using GameDatabaseContext context = this.GetContext();
         context.MarkAllReuploads(user);
+        context.Dispose();
     }
 
     public string AskUserForVerification(GameUser user)
@@ -370,6 +396,7 @@ public class RefreshGameServer : RefreshServer
                       "If you're not in contact with any such staff member, please report this immediately.";
         
         context.AddNotification("Admin Verification Request (Action Required)", text, user, "shield");
+        context.Dispose();
 
         return code;
     }

@@ -1,32 +1,28 @@
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:9.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /build
-
-COPY *.sln ./
-COPY **/*.csproj ./
-
-RUN dotnet sln list | grep ".csproj" \
-    | while read -r line; do \
-    mkdir -p $(dirname $line); \
-    mv $(basename $line) $(dirname $line); \
-    done;
-
-RUN dotnet restore --use-current-runtime
 
 COPY . .
 
-RUN dotnet publish Refresh.PresenceServer -c Release --property:OutputPath=/build/publish/ --no-restore --no-self-contained
+# Default value which will be ignored by Presence itself
+ARG VERSION=0.0.0
+RUN echo We will use the following semantic version for Presence: ${VERSION}
+
+ARG BUILD_CONFIGURATION=Release
+RUN dotnet publish Refresh.PresenceServer -c ${BUILD_CONFIGURATION} --property:OutputPath=/build/publish/ --no-self-contained /p:Version=${VERSION}
 
 # Final running container
 
-FROM mcr.microsoft.com/dotnet/runtime:9.0-alpine AS final
+FROM mcr.microsoft.com/dotnet/runtime:11.0 AS final
 
 # Add non-root user
 RUN set -eux && \
-apk add --no-cache su-exec && \
-su-exec nobody true && \
-addgroup -g 1001 refresh && \
-adduser -D -h /refresh -u 1001 -G refresh refresh && \
+apt update && \
+apt install -y gosu curl && \
+rm -rf /var/lib/apt/lists/* && \
+gosu nobody true && \
+groupadd -g 1001 refresh && \
+useradd -m --home /refresh -u 1001 -g refresh refresh &&\
 mkdir -p /refresh/data && \
 mkdir -p /refresh/app
 
