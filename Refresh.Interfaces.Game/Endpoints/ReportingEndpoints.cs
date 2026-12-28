@@ -33,7 +33,7 @@ public class ReportingEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.GameUploadGriefReport)]
     public Response UploadReport(RequestContext context, GameDatabaseContext database, SerializedGriefReport body, GameUser user,
-        IDateTimeProvider time, Token token, GameServerConfig config, DataContext dataContext, AssetImporter importer, AipiService? aipi)
+        IDateTimeProvider time, Token token, RolePermissionsConfig config, DataContext dataContext, AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;

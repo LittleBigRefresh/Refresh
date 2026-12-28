@@ -8,163 +8,232 @@ namespace Refresh.Core.Configuration;
 [SuppressMessage("ReSharper", "RedundantDefaultMemberInitializer")]
 public class GameServerConfig : Config
 {
-    public override int CurrentConfigVersion => 31;
+    public override int CurrentConfigVersion => 32;
     public override int Version { get; set; } = 0;
 
     protected override void Migrate(int oldVer, dynamic oldConfig)
     {
-        // In version 27, various (mostly already role-specific) perms, like blocked assets and read-only mode, were moved to dedicated child objects,
-        // to more cleanly split the perms between certain roles, and to make their enforcement easier.
-        if (oldVer < 27)
+        // Nothing for now
+    }
+
+    protected override void MigrateUsingOtherConfigs(int oldVer, dynamic oldConfig, IEnumerable<Config> otherConfigs)
+    {
+        // In version 32, role permissions and authentication settings were moved to their own config files
+        if (oldVer < 32)
         {
-            this.NormalUserPermissions = new();
-            this.TrustedUserPermissions = new();
+            RolePermissionsConfig rolePermConfig = (RolePermissionsConfig)otherConfigs.First(c => c is RolePermissionsConfig);
 
-            // filesize quota limit was added during version 11, but the version wasn't bumped, so catch error to be safe
-            // Migrate filesize quota
-            if (oldVer >= 11)
+            // In version 27, various (mostly already role-specific) perms, like blocked assets and read-only mode, were moved to dedicated child objects,
+            // to more cleanly split the perms between certain roles, and to make their enforcement easier.
+            // This means GameServerConfig.NormalUserPermissions and GameServerConfig.TrustedUserPermissions only existed from version 27 to 31.
+            if (oldVer < 27)
             {
-                try
-                {
-                    this.NormalUserPermissions.UserFilesizeQuota = (int)oldConfig.UserFilesizeQuota;
-                    this.TrustedUserPermissions.UserFilesizeQuota = (int)oldConfig.UserFilesizeQuota;
-                }
-                catch (RuntimeBinderException)
-                {
-                    // do nothing
-                }
-            }
+                rolePermConfig.NormalUserPermissions = new();
+                rolePermConfig.TrustedUserPermissions = new();
 
-            // Migrate asset flags/safety level
-            if (oldVer >= 18)
-            {
-                this.NormalUserPermissions.BlockedAssetFlags.Dangerous = (bool)oldConfig.BlockedAssetFlags.Dangerous;
-                this.NormalUserPermissions.BlockedAssetFlags.Media = (bool)oldConfig.BlockedAssetFlags.Media;
-                this.NormalUserPermissions.BlockedAssetFlags.Modded = (bool)oldConfig.BlockedAssetFlags.Modded;
-
-                this.TrustedUserPermissions.BlockedAssetFlags.Dangerous = (bool)oldConfig.BlockedAssetFlagsForTrustedUsers.Dangerous;
-                this.TrustedUserPermissions.BlockedAssetFlags.Media = (bool)oldConfig.BlockedAssetFlagsForTrustedUsers.Media;
-                this.TrustedUserPermissions.BlockedAssetFlags.Modded = (bool)oldConfig.BlockedAssetFlagsForTrustedUsers.Modded;
-            }
-            else
-            {
-                // Asset safety level was added in config version 2, so dont try to migrate if we are coming from an older version than that
-                if (oldVer >= 2)
+                // filesize quota limit was added during version 11, but the version wasn't bumped, so catch error to be safe
+                // Migrate filesize quota
+                if (oldVer >= 11)
                 {
-                    int oldSafetyLevel = (int)oldConfig.MaximumAssetSafetyLevel;
-                    ConfigAssetFlags fromSafetyLevel = new ConfigAssetFlags
-                    {
-                        Dangerous = oldSafetyLevel < 3,
-                        Modded = oldSafetyLevel < 2,
-                        Media = oldSafetyLevel < 1,
-                    };
-                    this.NormalUserPermissions.BlockedAssetFlags = fromSafetyLevel;
-                }
-
-                // Asset safety level for trusted users was added in config version 12, so dont try to migrate if we are coming from a version older than that
-                if (oldVer >= 12)
-                {
-                    // There was no version bump for trusted users being added, so we just have to catch this error :/
                     try
                     {
-                        int oldTrustedSafetyLevel = (int)oldConfig.MaximumAssetSafetyLevelForTrustedUsers;
-                        this.TrustedUserPermissions.BlockedAssetFlags = new ConfigAssetFlags
-                        {
-                            Dangerous = oldTrustedSafetyLevel < 3,
-                            Modded = oldTrustedSafetyLevel < 2,
-                            Media = oldTrustedSafetyLevel < 1,
-                        };
+                        rolePermConfig.NormalUserPermissions.UserFilesizeQuota = (int)oldConfig.UserFilesizeQuota;
+                        rolePermConfig.TrustedUserPermissions.UserFilesizeQuota = (int)oldConfig.UserFilesizeQuota;
                     }
                     catch (RuntimeBinderException)
                     {
-                        this.TrustedUserPermissions.BlockedAssetFlags = this.NormalUserPermissions.BlockedAssetFlags;
+                        // do nothing
                     }
                 }
-            }
 
-            // Timed level upload limits were added in version 19.
-            // Migrate level limits
-            if (oldVer >= 19)
+                // Migrate asset flags/safety level
+                if (oldVer >= 18)
+                {
+                    rolePermConfig.NormalUserPermissions.BlockedAssetFlags.Dangerous = (bool)oldConfig.BlockedAssetFlags.Dangerous;
+                    rolePermConfig.NormalUserPermissions.BlockedAssetFlags.Media = (bool)oldConfig.BlockedAssetFlags.Media;
+                    rolePermConfig.NormalUserPermissions.BlockedAssetFlags.Modded = (bool)oldConfig.BlockedAssetFlags.Modded;
+
+                    rolePermConfig.TrustedUserPermissions.BlockedAssetFlags.Dangerous = (bool)oldConfig.BlockedAssetFlagsForTrustedUsers.Dangerous;
+                    rolePermConfig.TrustedUserPermissions.BlockedAssetFlags.Media = (bool)oldConfig.BlockedAssetFlagsForTrustedUsers.Media;
+                    rolePermConfig.TrustedUserPermissions.BlockedAssetFlags.Modded = (bool)oldConfig.BlockedAssetFlagsForTrustedUsers.Modded;
+                }
+                else
+                {
+                    // Asset safety level was added in config version 2, so dont try to migrate if we are coming from an older version than that
+                    if (oldVer >= 2)
+                    {
+                        int oldSafetyLevel = (int)oldConfig.MaximumAssetSafetyLevel;
+                        ConfigAssetFlags fromSafetyLevel = new ConfigAssetFlags
+                        {
+                            Dangerous = oldSafetyLevel < 3,
+                            Modded = oldSafetyLevel < 2,
+                            Media = oldSafetyLevel < 1,
+                        };
+                        rolePermConfig.NormalUserPermissions.BlockedAssetFlags = fromSafetyLevel;
+                    }
+
+                    // Asset safety level for trusted users was added in config version 12, so dont try to migrate if we are coming from a version older than that
+                    if (oldVer >= 12)
+                    {
+                        // There was no version bump for trusted users being added, so we just have to catch this error :/
+                        try
+                        {
+                            int oldTrustedSafetyLevel = (int)oldConfig.MaximumAssetSafetyLevelForTrustedUsers;
+                            rolePermConfig.TrustedUserPermissions.BlockedAssetFlags = new ConfigAssetFlags
+                            {
+                                Dangerous = oldTrustedSafetyLevel < 3,
+                                Modded = oldTrustedSafetyLevel < 2,
+                                Media = oldTrustedSafetyLevel < 1,
+                            };
+                        }
+                        catch (RuntimeBinderException)
+                        {
+                            rolePermConfig.TrustedUserPermissions.BlockedAssetFlags = rolePermConfig.NormalUserPermissions.BlockedAssetFlags;
+                        }
+                    }
+                }
+
+                // Timed level upload limits were added in version 19.
+                // Migrate level limits
+                if (oldVer >= 19)
+                {
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TimedLevelUploadLimits.Enabled;
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TimedLevelUploadLimits.TimeSpanHours;
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TimedLevelUploadLimits.LevelQuota;
+
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TimedLevelUploadLimits.Enabled;
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TimedLevelUploadLimits.TimeSpanHours;
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TimedLevelUploadLimits.LevelQuota;
+                }
+
+                // Read-only mode was added for both normal and trusted users in version 20.
+                if (oldVer >= 20)
+                {
+                    rolePermConfig.NormalUserPermissions.ReadOnlyMode = (bool)oldConfig.ReadOnlyMode;
+                    rolePermConfig.TrustedUserPermissions.ReadOnlyMode = (bool)oldConfig.ReadonlyModeForTrustedUsers;
+                }
+            }
+            else
             {
-                this.NormalUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TimedLevelUploadLimits.Enabled;
-                this.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TimedLevelUploadLimits.TimeSpanHours;
-                this.NormalUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TimedLevelUploadLimits.LevelQuota;
+                // In version 28, PhotoUploadRateLimit and PlaylistUploadRateLimit were added to RolePermissions
+                // and various attributes related to level rate-limiting were renamed
+                if (oldVer < 28)
+                {
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.NormalUserPermissions.TimedLevelUploadLimits.Enabled;
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.NormalUserPermissions.TimedLevelUploadLimits.TimeSpanHours;
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.NormalUserPermissions.TimedLevelUploadLimits.LevelQuota;
 
-                this.TrustedUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TimedLevelUploadLimits.Enabled;
-                this.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TimedLevelUploadLimits.TimeSpanHours;
-                this.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TimedLevelUploadLimits.LevelQuota;
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.Enabled;
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.TimeSpanHours;
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.LevelQuota;
+                }
+                else
+                {
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.NormalUserPermissions.LevelUploadRateLimit.Enabled;
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours;
+                    rolePermConfig.NormalUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.NormalUserPermissions.LevelUploadRateLimit.UploadQuota;
+
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TrustedUserPermissions.LevelUploadRateLimit.Enabled;
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours;
+                    rolePermConfig.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota;
+
+                    rolePermConfig.NormalUserPermissions.PhotoUploadRateLimit.Enabled = (bool)oldConfig.NormalUserPermissions.PhotoUploadRateLimit.Enabled;
+                    rolePermConfig.NormalUserPermissions.PhotoUploadRateLimit.TimeSpanHours = (int)oldConfig.NormalUserPermissions.PhotoUploadRateLimit.TimeSpanHours;
+                    rolePermConfig.NormalUserPermissions.PhotoUploadRateLimit.UploadQuota = (int)oldConfig.NormalUserPermissions.PhotoUploadRateLimit.UploadQuota;
+
+                    rolePermConfig.TrustedUserPermissions.PhotoUploadRateLimit.Enabled = (bool)oldConfig.TrustedUserPermissions.PhotoUploadRateLimit.Enabled;
+                    rolePermConfig.TrustedUserPermissions.PhotoUploadRateLimit.TimeSpanHours = (int)oldConfig.TrustedUserPermissions.PhotoUploadRateLimit.TimeSpanHours;
+                    rolePermConfig.TrustedUserPermissions.PhotoUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.PhotoUploadRateLimit.UploadQuota;
+
+                    rolePermConfig.NormalUserPermissions.PlaylistUploadRateLimit.Enabled = (bool)oldConfig.NormalUserPermissions.PlaylistUploadRateLimit.Enabled;
+                    rolePermConfig.NormalUserPermissions.PlaylistUploadRateLimit.TimeSpanHours = (int)oldConfig.NormalUserPermissions.PlaylistUploadRateLimit.TimeSpanHours;
+                    rolePermConfig.NormalUserPermissions.PlaylistUploadRateLimit.UploadQuota = (int)oldConfig.NormalUserPermissions.PlaylistUploadRateLimit.UploadQuota;
+
+                    rolePermConfig.TrustedUserPermissions.PlaylistUploadRateLimit.Enabled = (bool)oldConfig.TrustedUserPermissions.PlaylistUploadRateLimit.Enabled;
+                    rolePermConfig.TrustedUserPermissions.PlaylistUploadRateLimit.TimeSpanHours = (int)oldConfig.TrustedUserPermissions.PlaylistUploadRateLimit.TimeSpanHours;
+                    rolePermConfig.TrustedUserPermissions.PlaylistUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.PlaylistUploadRateLimit.UploadQuota;
+                }
+
+                rolePermConfig.NormalUserPermissions.UserFilesizeQuota = (int)oldConfig.NormalUserPermissions.UserFilesizeQuota;
+                rolePermConfig.TrustedUserPermissions.UserFilesizeQuota = (int)oldConfig.TrustedUserPermissions.UserFilesizeQuota;
+
+                rolePermConfig.NormalUserPermissions.ReadOnlyMode = (bool)oldConfig.NormalUserPermissions.ReadOnlyMode;
+                rolePermConfig.TrustedUserPermissions.ReadOnlyMode = (bool)oldConfig.TrustedUserPermissions.ReadOnlyMode;
+
+                rolePermConfig.NormalUserPermissions.BlockedAssetFlags.Dangerous = (bool)oldConfig.NormalUserPermissions.BlockedAssetFlags.Dangerous;
+                rolePermConfig.NormalUserPermissions.BlockedAssetFlags.Media = (bool)oldConfig.NormalUserPermissions.BlockedAssetFlags.Media;
+                rolePermConfig.NormalUserPermissions.BlockedAssetFlags.Modded = (bool)oldConfig.NormalUserPermissions.BlockedAssetFlags.Modded;
+
+                rolePermConfig.TrustedUserPermissions.BlockedAssetFlags.Dangerous = (bool)oldConfig.TrustedUserPermissions.BlockedAssetFlags.Dangerous;
+                rolePermConfig.TrustedUserPermissions.BlockedAssetFlags.Media = (bool)oldConfig.TrustedUserPermissions.BlockedAssetFlags.Media;
+                rolePermConfig.TrustedUserPermissions.BlockedAssetFlags.Modded = (bool)oldConfig.TrustedUserPermissions.BlockedAssetFlags.Modded;
             }
 
-            // Read-only mode was added for both normal and trusted users in version 20.
-            if (oldVer >= 20)
+            rolePermConfig.SaveToJsonFile();
+            AuthenticationConfig authConfig = (AuthenticationConfig)otherConfigs.First(c => c is AuthenticationConfig);
+
+            // In version 30, AllowJoinKeylessPatchwork was added.
+            if (oldVer >= 30)
             {
-                this.NormalUserPermissions.ReadOnlyMode = (bool)oldConfig.ReadOnlyMode;
-                this.TrustedUserPermissions.ReadOnlyMode = (bool)oldConfig.ReadonlyModeForTrustedUsers;
+                authConfig.Patchwork.AllowJoinKeylessPatchwork = (bool)oldConfig.AllowJoinKeylessPatchwork;
             }
-        }
 
-        // In version 28, PhotoUploadRateLimit and PlaylistUploadRateLimit were added to RolePermissions
-        // and various attributes related to level rate-limiting were renamed
-        else if (oldVer == 27)
-        {
-            this.NormalUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.NormalUserPermissions.TimedLevelUploadLimits.Enabled;
-            this.NormalUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.NormalUserPermissions.TimedLevelUploadLimits.TimeSpanHours;
-            this.NormalUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.NormalUserPermissions.TimedLevelUploadLimits.LevelQuota;
+            // In version 26, PrintAuthenticationData was added.
+            if (oldVer >= 26)
+            {
+                authConfig.PrintAuthenticationData = (bool)oldConfig.PrintAuthenticationData;
+            }
 
-            this.TrustedUserPermissions.LevelUploadRateLimit.Enabled = (bool)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.Enabled;
-            this.TrustedUserPermissions.LevelUploadRateLimit.TimeSpanHours = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.TimeSpanHours;
-            this.TrustedUserPermissions.LevelUploadRateLimit.UploadQuota = (int)oldConfig.TrustedUserPermissions.TimedLevelUploadLimits.LevelQuota;
+            // In version 24, EnforcePatchwork, RequiredPatchworkMajorVersion, and RequiredPatchworkMinorVersion were added.
+            if (oldVer >= 24)
+            {
+                authConfig.Patchwork.EnforcePatchwork = (bool)oldConfig.EnforcePatchwork;
+                authConfig.Patchwork.RequiredMajorVersion = (int)oldConfig.RequiredPatchworkMajorVersion;
+                authConfig.Patchwork.RequiredMinorVersion = (int)oldConfig.RequiredPatchworkMinorVersion;
+            }
+
+            // In version 23, PermitWebLogin and PermitAllLogins were added.
+            if (oldVer >= 23)
+            {
+                authConfig.PermitWebLogin = (bool)oldConfig.PermitWebLogin;
+                authConfig.PermitAllLogins = (bool)oldConfig.PermitAllLogins;
+            }
+
+            // In version 21, PermitPsnLogin and PermitRpcnLogin were added.
+            if (oldVer >= 21)
+            {
+                authConfig.PermitPsnLogin = (bool)oldConfig.PermitPsnLogin;
+                authConfig.PermitRpcnLogin = (bool)oldConfig.PermitRpcnLogin;
+            }
+
+            // In version 7, RequireGameLoginToRegister was added.
+            if (oldVer >= 7)
+            {
+                authConfig.RequireGameLoginToRegister = (bool)oldConfig.RequireGameLoginToRegister;
+            }
+
+            // In version 4, RegistrationEnabled was added.
+            if (oldVer >= 4)
+            {
+                authConfig.RegistrationEnabled = (bool)oldConfig.RegistrationEnabled;
+            }
+
+            // In version 3, AllowUsersToUseIpAuthentication and UseTicketVerification were added.
+            if (oldVer >= 3)
+            {
+                authConfig.AllowUsersToUseIpAuthentication = (bool)oldConfig.AllowUsersToUseIpAuthentication;
+                authConfig.UseTicketVerification = (bool)oldConfig.UseTicketVerification;
+            }
+
+            authConfig.SaveToJsonFile();
         }
     }
 
     public string LicenseText { get; set; } = "Welcome to Refresh!";
 
-    /// <summary>
-    /// Role-specific permissions for normal users.
-    /// </summary>
-    public RolePermissions NormalUserPermissions = new();
-    /// <summary>
-    /// Role-specific permissions for trusted users and above.
-    /// </summary>
-    public RolePermissions TrustedUserPermissions = new();
-
-    public bool AllowUsersToUseIpAuthentication { get; set; } = false;
-    public bool PermitPsnLogin { get; set; } = true;
-    public bool PermitRpcnLogin { get; set; } = true;
-    public bool PermitWebLogin { get; set; } = true;
-    /// <summary>
-    /// Secondary safety switch incase the PSN and RPCN toggles somehow fail.
-    /// </summary>
-    public bool PermitAllLogins { get; set; } = true;
-
-    /// <summary>
-    /// Should all game logins be required to use Patchwork?
-    /// </summary>
-    public bool EnforcePatchwork { get; set; } = true;
-
-    /// <summary>
-    /// The minimum required major version of Patchwork on the client to be able to connect.
-    /// </summary>
-    public int RequiredPatchworkMajorVersion { get; set; } = 1;
-
-    /// <summary>
-    /// The minimum required minor version of Patchwork on the client to be able to connect.
-    /// </summary>
-    public int RequiredPatchworkMinorVersion { get; set; } = 0;
-
-    /// <summary>
-    /// Whether to accept Patchwork clients whose User-Agent carries the " NK" (no join key) marker,
-    /// which Patchwork appends when lobby passwords are disabled (e.g. "PatchworkLBPV 1.0 NK libhttp/3.74 (PS Vita)").
-    /// When false, those clients fail the Patchwork version check, preserving the previous behaviour.
-    /// </summary>
-    public bool AllowJoinKeylessPatchwork { get; set; } = false;
-
-    public bool UseTicketVerification { get; set; } = true;
-    public bool RegistrationEnabled { get; set; } = true;
     public string InstanceName { get; set; } = "Refresh";
     public string InstanceDescription { get; set; } = "A server running Refresh!";
     public bool MaintenanceMode { get; set; } = false;
-    public bool RequireGameLoginToRegister { get; set; } = false;
     /// <summary>
     /// Whether to use deflate compression for responses.
     /// If this is disabled, large enough responses will cause LBP to overflow its read buffer and eventually corrupt its own memory to the point of crashing.
@@ -181,11 +250,6 @@ public class GameServerConfig : Config
     /// Whether to print the room state whenever a `FindBestRoom` match returns no results
     /// </summary>
     public bool PrintRoomStateWhenNoFoundRooms { get; set; } = true;
-
-    /// <summary>
-    /// Whether to unconditionally print data like token, token owner, remote IP, request URI etc during authentication outside of exceptions
-    /// </summary>
-    public bool PrintAuthenticationData { get; set; } = false;
 
     public string[] Sha1DigestKeys = ["CustomServerDigest"];
     public string[] HmacDigestKeys = ["CustomServerDigest"];

@@ -32,11 +32,12 @@ public class AuthenticationEndpoints : EndpointGroup
         GameDatabaseContext database,
         Stream body,
         GameServerConfig config,
+        AuthenticationConfig authConfig,
         IntegrationConfig integrationConfig,
         SmtpService smtpService,
         IDateTimeProvider timeProvider)
     {
-        if (!config.PermitAllLogins)
+        if (!authConfig.PermitAllLogins)
         {
             return null;
         }
@@ -59,7 +60,7 @@ public class AuthenticationEndpoints : EndpointGroup
         GameUser? user = database.GetUserByUsername(ticket.Username);
         if (user == null)
         {
-            if (config.RequireGameLoginToRegister)
+            if (authConfig.RequireGameLoginToRegister)
             {
                 // look for a registration, then use that to create a user
                 QueuedRegistration? registration = database.GetQueuedRegistrationByUsername(ticket.Username);
@@ -124,13 +125,13 @@ public class AuthenticationEndpoints : EndpointGroup
             return null;
         }
         
-        if (platform is TokenPlatform.PS3 or TokenPlatform.PSP or TokenPlatform.Vita && !config.PermitPsnLogin)
+        if (platform is TokenPlatform.PS3 or TokenPlatform.PSP or TokenPlatform.Vita && !authConfig.PermitPsnLogin)
         {
             context.Logger.LogWarning(BunkumCategory.Authentication, $"Rejecting {user}'s login because PSN login is forbidden");
             return null;
         }
 
-        if (platform is TokenPlatform.RPCS3 && !config.PermitRpcnLogin)
+        if (platform is TokenPlatform.RPCS3 && !authConfig.PermitRpcnLogin)
         {
             context.Logger.LogWarning(BunkumCategory.Authentication, $"Rejecting {user}'s login because RPCN login is forbidden");
             return null;
@@ -143,7 +144,7 @@ public class AuthenticationEndpoints : EndpointGroup
         }
 
         bool ticketVerified = false;
-        if (config.UseTicketVerification)
+        if (authConfig.UseTicketVerification)
         {
             if ((platform is TokenPlatform.PS3 or TokenPlatform.Vita or TokenPlatform.PSP && !user.PsnAuthenticationAllowed) ||
                 (platform is TokenPlatform.RPCS3 && !user.RpcnAuthenticationAllowed))
@@ -156,8 +157,8 @@ public class AuthenticationEndpoints : EndpointGroup
             ticketVerified = VerifyTicket(context, (MemoryStream)body, ticket, platform.Value, timeProvider);
             if (!ticketVerified)
             {
-                SendVerificationFailureNotification(database, user, config);
-                if (!config.AllowUsersToUseIpAuthentication)
+                SendVerificationFailureNotification(database, user, authConfig);
+                if (!authConfig.AllowUsersToUseIpAuthentication)
                 {
                     context.Logger.LogWarning(BunkumCategory.Authentication, $"Rejecting {user}'s login because their ticket could not be verified");
                     return null;
@@ -165,9 +166,9 @@ public class AuthenticationEndpoints : EndpointGroup
             }
         }
         
-        if (config.AllowUsersToUseIpAuthentication && !ticketVerified)
+        if (authConfig.AllowUsersToUseIpAuthentication && !ticketVerified)
         {
-            if (!HandleIpAuthentication(context, user, database, !config.UseTicketVerification))
+            if (!HandleIpAuthentication(context, user, database, !authConfig.UseTicketVerification))
             {
                 context.Logger.LogWarning(BunkumCategory.Authentication, $"Rejecting {user}'s login from {ipAddress} because the IP was not whitelisted");
                 SendIpNotVerifiedNotification(database, user, ipAddress);
@@ -190,9 +191,9 @@ public class AuthenticationEndpoints : EndpointGroup
         
         // Check if client-side security patches are present, if required.
         // PSP is invulnerable to most exploits as it does not support multiplayer nor scripting.
-        if (config.EnforcePatchwork &&
+        if (authConfig.Patchwork.EnforcePatchwork &&
             game != TokenGame.LittleBigPlanetPSP &&
-            !context.IsPatchworkVersionValid(config.RequiredPatchworkMajorVersion, config.RequiredPatchworkMinorVersion, config.AllowJoinKeylessPatchwork))
+            !context.IsPatchworkVersionValid(authConfig.Patchwork.RequiredMajorVersion, authConfig.Patchwork.RequiredMinorVersion, authConfig.Patchwork.AllowJoinKeylessPatchwork))
         {
             database.AddLoginFailNotification("The server detected you are not using the latest version of Patchwork. Please update or install it.", user);
             context.Logger.LogWarning(BunkumCategory.Authentication, $"{ticket.Username}'s Patchwork version is invalid: {context.RequestHeaders["User-Agent"]}");
@@ -302,7 +303,7 @@ public class AuthenticationEndpoints : EndpointGroup
         return false;
     }
 
-    private static void SendVerificationFailureNotification(GameDatabaseContext database, GameUser user, GameServerConfig config)
+    private static void SendVerificationFailureNotification(GameDatabaseContext database, GameUser user, AuthenticationConfig config)
     {
         const string failHeader = "The ticket could not be verified.";
         string failReason = failHeader + '\n';

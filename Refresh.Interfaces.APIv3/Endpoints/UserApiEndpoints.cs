@@ -51,7 +51,7 @@ public class UserApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.HeartUser)]
     public ApiOkResponse HeartUser(RequestContext context, GameDatabaseContext database,
-        string? uuid, string? username, GameUser user, GameServerConfig config)
+        string? uuid, string? username, GameUser user, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -76,7 +76,7 @@ public class UserApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.HeartUser)]
     public ApiOkResponse UnheartUser(RequestContext context, GameDatabaseContext database,
-        string? uuid, string? username, GameUser user, GameServerConfig config)
+        string? uuid, string? username, GameUser user, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;

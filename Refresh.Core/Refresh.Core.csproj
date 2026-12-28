@@ -41,4 +41,8 @@
         <EmbeddedResource Include="Resources\lbpv.txt" />
     </ItemGroup>
 
+    <ItemGroup>
+      <InternalsVisibleTo Include="RefreshTests.GameServer" />
+    </ItemGroup>
+
 </Project>

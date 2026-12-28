@@ -668,7 +668,7 @@ public class PhotoEndpointsTests : GameServerTest
         GameLevel level = context.CreateLevel(user);
 
         // Prepare config
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         EntityUploadRateLimitProperties uploadConfig = new()
         {
             Enabled = true,

@@ -17,11 +17,13 @@ namespace Refresh.GameServer.Authentication;
 public class GameAuthenticationProvider : IAuthenticationProvider<Token>
 {
     private readonly GameServerConfig? _config;
+    private readonly AuthenticationConfig? _authConfig;
     private readonly Logger _logger;
 
-    public GameAuthenticationProvider(GameServerConfig? config, Logger logger)
+    public GameAuthenticationProvider(GameServerConfig? config, AuthenticationConfig? authConfig, Logger logger)
     {
         this._config = config;
+        this._authConfig = authConfig;
         this._logger = logger;
     }
 
@@ -76,7 +78,7 @@ public class GameAuthenticationProvider : IAuthenticationProvider<Token>
         if ((this._config?.MaintenanceMode ?? false) && user.Role != GameUserRole.Admin)
             return null;
         
-        if (this._config?.PrintAuthenticationData ?? false)
+        if (this._authConfig?.PrintAuthenticationData ?? false)
             this._logger.LogInfo(BunkumCategory.Authentication, $"Authenticating request from {request.RemoteEndpoint} to {request.Uri.AbsolutePath} by {user} using token {tokenData}");
         
         // Additional validation of the token gotten from DB. Exceptions will be caught, logged and InternalServerError will be returned automatically.

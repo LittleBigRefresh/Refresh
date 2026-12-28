@@ -62,7 +62,7 @@ public class LevelApiEndpoints : EndpointGroup
     [DocError(typeof(ApiAuthenticationError), ApiAuthenticationError.NoPermissionsForObjectWhen)]
     [EndpointRateLimit(EndpointBucketId.ApiEditLevel)]
     public ApiResponse<ApiGameLevelResponse> EditLevelById(RequestContext context, GameUser user,
-        [DocSummary("The ID of the level")] int id, ApiEditLevelRequest body, DataContext dataContext, GameServerConfig config,
+        [DocSummary("The ID of the level")] int id, ApiEditLevelRequest body, DataContext dataContext, RolePermissionsConfig config,
         AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config)) 
@@ -176,7 +176,7 @@ public class LevelApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.HeartLevel)]
     public ApiOkResponse HeartLevel(RequestContext context, GameDatabaseContext database, GameUser user,
-        [DocSummary("The ID of the level")] int id, DataContext dataContext, GameServerConfig config) 
+        [DocSummary("The ID of the level")] int id, DataContext dataContext, RolePermissionsConfig config) 
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -193,7 +193,7 @@ public class LevelApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.HeartLevel)]
     public ApiOkResponse UnheartLevel(RequestContext context, GameDatabaseContext database, GameUser user,
-        [DocSummary("The ID of the level")] int id, DataContext dataContext, GameServerConfig config) 
+        [DocSummary("The ID of the level")] int id, DataContext dataContext, RolePermissionsConfig config) 
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;

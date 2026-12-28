@@ -23,7 +23,7 @@ public class CommentEndpoints : EndpointGroup
     [GameEndpoint("postUserComment/{username}", ContentType.Xml, HttpMethods.Post)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.UploadComment)]
-    public Response PostProfileComment(RequestContext context, GameDatabaseContext database, string username, SerializedComment body, GameUser user, IDateTimeProvider timeProvider, GameServerConfig config)
+    public Response PostProfileComment(RequestContext context, GameDatabaseContext database, string username, SerializedComment body, GameUser user, IDateTimeProvider timeProvider, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -90,7 +90,7 @@ public class CommentEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.UploadComment)]
     public Response PostLevelComment(RequestContext context, GameDatabaseContext database, string slotType, int id,
-        SerializedComment body, GameUser user, GameServerConfig config)
+        SerializedComment body, GameUser user, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -155,7 +155,7 @@ public class CommentEndpoints : EndpointGroup
     
     [GameEndpoint("rateUserComment/{content}", HttpMethods.Post)] // profile comments
     [EndpointRateLimit(EndpointBucketId.RateComment)]
-    public Response RateProfileComment(RequestContext context, GameDatabaseContext database, GameUser user, string content, GameServerConfig config)
+    public Response RateProfileComment(RequestContext context, GameDatabaseContext database, GameUser user, string content, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return Unauthorized;
@@ -173,7 +173,7 @@ public class CommentEndpoints : EndpointGroup
     
     [GameEndpoint("rateComment/{slotType}/{content}", HttpMethods.Post)]
     [EndpointRateLimit(EndpointBucketId.RateComment)]
-    public Response RateLevelComment(RequestContext context, GameDatabaseContext database, GameUser user, string slotType, string content, GameServerConfig config)
+    public Response RateLevelComment(RequestContext context, GameDatabaseContext database, GameUser user, string slotType, string content, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return Unauthorized;

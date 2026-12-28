@@ -53,6 +53,8 @@ public class InstanceApiEndpoints : EndpointGroup
     [EndpointRateLimit(EndpointBucketId.ApiGetInstanceInfo)]
     public ApiResponse<ApiInstanceResponse> GetInstanceInformation(RequestContext context,
         GameServerConfig gameConfig,
+        RolePermissionsConfig permConfig,
+        AuthenticationConfig authConfig,
         RichPresenceConfig richConfig,
         IntegrationConfig integrationConfig,
         ContactInfoConfig contactInfoConfig,
@@ -62,14 +64,14 @@ public class InstanceApiEndpoints : EndpointGroup
         {
             InstanceName = gameConfig.InstanceName,
             InstanceDescription = gameConfig.InstanceDescription,
-            RegistrationEnabled = gameConfig.RegistrationEnabled,
+            RegistrationEnabled = authConfig.RegistrationEnabled,
             SoftwareName = "Refresh",
             SoftwareVersion = VersionInformation.Version,
             SoftwareSourceUrl = "https://github.com/LittleBigRefresh/Refresh",
             SoftwareLicenseName = "AGPL-3.0",
             SoftwareLicenseUrl = "https://www.gnu.org/licenses/agpl-3.0.txt",
-            BlockedAssetFlags = gameConfig.NormalUserPermissions.BlockedAssetFlags,
-            BlockedAssetFlagsForTrustedUsers = gameConfig.TrustedUserPermissions.BlockedAssetFlags,
+            BlockedAssetFlags = permConfig.NormalUserPermissions.BlockedAssetFlags,
+            BlockedAssetFlagsForTrustedUsers = permConfig.TrustedUserPermissions.BlockedAssetFlags,
             Announcements = ApiGameAnnouncementResponse.FromOldList(database.GetAnnouncements(), dataContext),
             MaintenanceModeEnabled = gameConfig.MaintenanceMode,
             RichPresenceConfiguration = ApiRichPresenceConfigurationResponse.FromOld(RichPresenceConfiguration.Create(
@@ -81,8 +83,8 @@ public class InstanceApiEndpoints : EndpointGroup
             IsPresenceServerEnabled = integrationConfig.PresenceEnabled,
             ServerStatusUrl = integrationConfig.ServerStatusUrl,
 
-            NormalUserPermissions = ApiRolePermissionsResponse.FromOld(gameConfig.NormalUserPermissions),
-            TrustedUserPermissions = ApiRolePermissionsResponse.FromOld(gameConfig.TrustedUserPermissions),
+            NormalUserPermissions = ApiRolePermissionsResponse.FromOld(permConfig.NormalUserPermissions),
+            TrustedUserPermissions = ApiRolePermissionsResponse.FromOld(permConfig.TrustedUserPermissions),
             
             ContactInfo = new ApiContactInfoResponse
             {

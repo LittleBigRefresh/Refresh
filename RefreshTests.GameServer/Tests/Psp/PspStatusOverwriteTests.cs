@@ -77,8 +77,8 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/unfavourite/slot/user/22432", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
-        context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.NormalUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
         Assert.That(nonPsp.PostAsync($"/lbp/favourite/slot/user/{level.LevelId}", null).Result.StatusCode, Is.EqualTo(Unauthorized));
         Assert.That(psp.PostAsync($"/lbp/favourite/slot/user/{level.LevelId}", null).Result.StatusCode, Is.EqualTo(OK));
@@ -110,8 +110,8 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/unfavourite/user/lel420", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
-        context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.NormalUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
         Assert.That(nonPsp.PostAsync($"/lbp/favourite/user/{userToHeart.Username}", null).Result.StatusCode, Is.EqualTo(Unauthorized));
         Assert.That(psp.PostAsync($"/lbp/favourite/user/{userToHeart.Username}", null).Result.StatusCode, Is.EqualTo(OK));
@@ -154,8 +154,8 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/rate/user/{level.LevelId}", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
-        context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.NormalUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
         Assert.That(nonPsp.PostAsync($"/lbp/rate/user/{level.LevelId}?rating=1", null).Result.StatusCode, Is.EqualTo(Unauthorized));
         Assert.That(psp.PostAsync($"/lbp/rate/user/{level.LevelId}?rating=1", null).Result.StatusCode, Is.EqualTo(OK));
@@ -185,8 +185,8 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync($"/lbp/tag/user/{level.LevelId}", null).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
-        context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.NormalUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
         Assert.That(nonPsp.PostAsync($"/lbp/tag/user/{level.LevelId}", new StringContent("t=TAG_Weird")).Result.StatusCode, Is.EqualTo(Unauthorized));
         Assert.That(psp.PostAsync($"/lbp/tag/user/{level.LevelId}", new StringContent("t=TAG_Weird")).Result.StatusCode, Is.EqualTo(OK));
@@ -260,8 +260,8 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(context.Database.GetTotalCompletionsForLevelByUser(level, user), Is.EqualTo(7));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
-        context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.NormalUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
         Assert.That(nonPsp.PostAsync($"/lbp/scoreboard/user/{level.LevelId}", new StringContent(score.AsXML())).Result.StatusCode, Is.EqualTo(Unauthorized));
         Assert.That(psp.PostAsync($"/lbp/scoreboard/user/{level.LevelId}", new StringContent(score.AsXML())).Result.StatusCode, Is.EqualTo(OK));
@@ -307,8 +307,8 @@ public class PspStatusOverwriteTests : GameServerTest
         Assert.That(psp.PostAsync("/lbp/grief", new StringContent("these")).Result.StatusCode, Is.EqualTo(OK));
 
         // Blocked by read-only mode
-        context.Server.Value.GameServerConfig.NormalUserPermissions.ReadOnlyMode = true;
-        context.Server.Value.GameServerConfig.TrustedUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.NormalUserPermissions.ReadOnlyMode = true;
+        context.Server.Value.RolePermissionsConfig.TrustedUserPermissions.ReadOnlyMode = true;
         
         Assert.That(nonPsp.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result.StatusCode, Is.EqualTo(Unauthorized));
         Assert.That(psp.PostAsync("/lbp/grief", new StringContent(report.AsXML())).Result.StatusCode, Is.EqualTo(OK));

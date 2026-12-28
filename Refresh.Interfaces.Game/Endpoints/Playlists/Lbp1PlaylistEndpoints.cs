@@ -31,7 +31,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("createPlaylist", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.CreatePlaylist)]
-    public Response CreatePlaylist(RequestContext context, DataContext dataContext, GameServerConfig config, SerializedLbp1Playlist body,
+    public Response CreatePlaylist(RequestContext context, DataContext dataContext, RolePermissionsConfig config, SerializedLbp1Playlist body,
         AssetImporter importer, AipiService? aipi)
     {
         GameUser user = dataContext.User!;
@@ -197,7 +197,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("setPlaylistMetaData/{id}", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistMetadata)]
-    public Response UpdatePlaylistMetadata(RequestContext context, GameServerConfig config, DataContext dataContext, GameUser user, int id, SerializedLbp1Playlist body,
+    public Response UpdatePlaylistMetadata(RequestContext context, RolePermissionsConfig config, DataContext dataContext, GameUser user, int id, SerializedLbp1Playlist body,
         AssetImporter importer, AipiService? aipi)
     {
         if (user.IsWriteBlocked(config))
@@ -257,7 +257,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("addToPlaylist/{playlistId}", HttpMethods.Post)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
-    public Response AddSlotToPlaylist(RequestContext context, GameServerConfig config, GameDatabaseContext database, GameUser user, int playlistId)
+    public Response AddSlotToPlaylist(RequestContext context, RolePermissionsConfig config, GameDatabaseContext database, GameUser user, int playlistId)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -324,7 +324,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("removeFromPlaylist/{playlistId}", HttpMethods.Post)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
-    public Response RemoveSlotFromPlaylist(RequestContext context, GameServerConfig config, GameDatabaseContext database, GameUser user,
+    public Response RemoveSlotFromPlaylist(RequestContext context, RolePermissionsConfig config, GameDatabaseContext database, GameUser user,
         int playlistId)
     {
         if (user.IsWriteBlocked(config))
@@ -376,7 +376,7 @@ public class Lbp1PlaylistEndpoints : EndpointGroup
     [GameEndpoint("moveFromPlaylist/{from}", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.UpdatePlaylistContents)]
-    public Response MoveSlotFromPlaylist(RequestContext context, GameServerConfig config, GameDatabaseContext database, GameUser user, int from)     
+    public Response MoveSlotFromPlaylist(RequestContext context, RolePermissionsConfig config, GameDatabaseContext database, GameUser user, int from)     
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;

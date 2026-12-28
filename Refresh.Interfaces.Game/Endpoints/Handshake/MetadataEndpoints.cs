@@ -47,7 +47,7 @@ public class MetadataEndpoints : EndpointGroup
 
     [GameEndpoint("npdata", ContentType.Xml, HttpMethods.Post)]
     [EndpointRateLimit(EndpointBucketId.GameUploadFriendData)]
-    public Response SetFriendData(RequestContext context, GameUser user, GameDatabaseContext database, SerializedFriendData body, DataContext dataContext, GameServerConfig config)
+    public Response SetFriendData(RequestContext context, GameUser user, GameDatabaseContext database, SerializedFriendData body, DataContext dataContext, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return OK; // else the game will send a new request for this every minute

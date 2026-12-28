@@ -51,7 +51,7 @@ public class CommentApiEndpoints : EndpointGroup
     [EndpointRateLimit(EndpointBucketId.UploadComment)]
     public ApiResponse<ApiProfileCommentResponse> PostCommentOnProfile(RequestContext context,
         DataContext dataContext, GameUser user, ApiCommentPostRequest body,
-        string? uuid, string? username, GameServerConfig config)
+        string? uuid, string? username, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -101,7 +101,7 @@ public class CommentApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.RatingParseErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.RateComment)]
     public ApiOkResponse RateProfileComment(RequestContext context, DataContext dataContext, GameUser user, int id, 
-        [DocSummary("The user's new rating for the comment. -1 = dislike, 0 = neutral, 1 = like.")] string rawRating, GameServerConfig config)
+        [DocSummary("The user's new rating for the comment. -1 = dislike, 0 = neutral, 1 = like.")] string rawRating, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -141,7 +141,7 @@ public class CommentApiEndpoints : EndpointGroup
     [DocError(typeof(ApiNotFoundError), ApiNotFoundError.LevelMissingErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.UploadComment)]
     public ApiResponse<ApiLevelCommentResponse> PostCommentOnLevel(RequestContext context,
-        DataContext dataContext, int id, GameUser user, ApiCommentPostRequest body, GameServerConfig config)
+        DataContext dataContext, int id, GameUser user, ApiCommentPostRequest body, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;
@@ -191,7 +191,7 @@ public class CommentApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.RatingParseErrorWhen)]
     [EndpointRateLimit(EndpointBucketId.RateComment)]
     public ApiOkResponse RateLevelComment(RequestContext context, DataContext dataContext, GameUser user, int id, 
-        [DocSummary("The user's new rating for the comment. -1 = dislike, 0 = neutral, 1 = like.")] string rawRating, GameServerConfig config)
+        [DocSummary("The user's new rating for the comment. -1 = dislike, 0 = neutral, 1 = like.")] string rawRating, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config)) 
             return ApiAuthenticationError.ReadOnlyError;

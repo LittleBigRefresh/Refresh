@@ -21,7 +21,7 @@ public class RelationEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.HeartLevel)]
     public Response FavouriteLevel(RequestContext context, GameDatabaseContext database, GameUser user, string slotType,
-        int id, GameServerConfig config, DataContext dataContext)
+        int id, RolePermissionsConfig config, DataContext dataContext)
     {
         if (user.IsWriteBlocked(config))
             return context.IsPSP() ? OK : Unauthorized; // See comment below
@@ -39,7 +39,7 @@ public class RelationEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.HeartLevel)]
     public Response UnfavouriteLevel(RequestContext context, GameDatabaseContext database, GameUser user,
-        string slotType, int id, GameServerConfig config, DataContext dataContext)
+        string slotType, int id, RolePermissionsConfig config, DataContext dataContext)
     {
         if (user.IsWriteBlocked(config))
             return context.IsPSP() ? OK : Unauthorized; // See comment below
@@ -57,7 +57,7 @@ public class RelationEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.HeartUser)]
     public Response FavouriteUser(RequestContext context, GameDatabaseContext database, GameUser user, string username,
-        GameServerConfig config, DataContext dataContext)
+        RolePermissionsConfig config, DataContext dataContext)
     {
         if (user.IsWriteBlocked(config))
             return context.IsPSP() ? OK : Unauthorized; // See comment below
@@ -75,7 +75,7 @@ public class RelationEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.HeartUser)]
     public Response UnfavouriteUser(RequestContext context, GameDatabaseContext database, GameUser user,
-        string username, GameServerConfig config, DataContext dataContext)
+        string username, RolePermissionsConfig config, DataContext dataContext)
     {
         if (user.IsWriteBlocked(config))
             return context.IsPSP() ? OK : Unauthorized; // See comment below
@@ -142,7 +142,7 @@ public class RelationEndpoints : EndpointGroup
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.TagLevel)]
     public Response SubmitTagsForLevel(RequestContext context, GameDatabaseContext database, GameUser user, DataContext dataContext,
-        string slotType, int id, string body, GameServerConfig config)
+        string slotType, int id, string body, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;

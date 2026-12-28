@@ -392,7 +392,7 @@ public class PlaylistApiTests : GameServerTest
         GameUser user = context.CreateUser("PlaylistOTrolle");
 
         // Prepare config
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         EntityUploadRateLimitProperties uploadConfig = new()
         {
             Enabled = true,

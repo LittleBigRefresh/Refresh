@@ -30,7 +30,7 @@ public class ChallengeEndpoints : EndpointGroup
     [GameEndpoint("challenge", HttpMethods.Post, ContentType.Xml)]
     [RequireEmailVerified]
     [EndpointRateLimit(EndpointBucketId.GameUploadPlayerChallenge)]
-    public Response UploadChallenge(RequestContext context, DataContext dataContext, GameUser user, SerializedChallenge body, GameServerConfig config)
+    public Response UploadChallenge(RequestContext context, DataContext dataContext, GameUser user, SerializedChallenge body, RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;
@@ -186,7 +186,7 @@ public class ChallengeEndpoints : EndpointGroup
     [EndpointRateLimit(EndpointBucketId.GameUploadPlayerChallengeScore)]
     public Response SubmitChallengeScore(RequestContext context, DataContext dataContext, GameUser user,
         SerializedChallengeAttempt body, int challengeId, ChallengeGhostRateLimitService ghostService,
-        GameServerConfig config)
+        RolePermissionsConfig config)
     {
         if (user.IsWriteBlocked(config))
             return Unauthorized;

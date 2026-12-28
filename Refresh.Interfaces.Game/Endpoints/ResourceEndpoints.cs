@@ -32,7 +32,7 @@ public class ResourceEndpoints : EndpointGroup
     [SuppressMessage("ReSharper", "ConvertIfStatementToReturnStatement")]
     [EndpointRateLimit(EndpointBucketId.GameUploadAsset)]
     public Response UploadAsset(RequestContext context, string hash, string? type, byte[] body, IDataStore dataStore,
-        GameDatabaseContext database, GameUser user, AssetImporter importer, GameServerConfig config, IDateTimeProvider timeProvider, Token token,
+        GameDatabaseContext database, GameUser user, AssetImporter importer, RolePermissionsConfig config, IDateTimeProvider timeProvider, Token token,
         DataContext dataContext)
     {
         if (user.IsWriteBlocked(config))

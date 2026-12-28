@@ -53,7 +53,7 @@ public class ModdedPlanetsTests : GameServerTest
     private void UploadHeavilyModdedPlanet(TestContext context, HttpClient client, string rootAssetHash)
     {
         // Prepare config so normal users may upload modded assets
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         config.NormalUserPermissions.BlockedAssetFlags = new(AssetFlags.Dangerous);
 
         // Upload planet dependency and make the planet level depend on the voice recording
@@ -170,7 +170,7 @@ public class ModdedPlanetsTests : GameServerTest
         using HttpClient client1Vita = context.GetAuthenticatedClient(TokenType.Game, TokenGame.LittleBigPlanetVita, TokenPlatform.Vita, out string _, user);
 
         // Prepare config so normal users may upload modded assets
-        GameServerConfig config = context.Server.Value.GameServerConfig;
+        RolePermissionsConfig config = context.Server.Value.RolePermissionsConfig;
         config.NormalUserPermissions.BlockedAssetFlags = new(AssetFlags.Dangerous);
 
         GameUser publisher = context.CreateUser();
