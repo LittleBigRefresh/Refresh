@@ -1821,6 +1821,9 @@ partial class GameDatabaseContextModelSnapshot : ModelSnapshot
                 b.Property<string>("YayFaceHash")
                     .IsRequired()
                     .HasColumnType("text");
+                
+                b.Property<bool>("BlueSphereAuthenticationAllowed")
+                    .HasColumnType("boolean");
 
                 b.HasKey("UserId");
 

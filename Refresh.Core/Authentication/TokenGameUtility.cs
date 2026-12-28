@@ -55,9 +55,9 @@ public static class TokenGameUtility
         // missing japan digital?
     };
 
-    // PS4 title ids are not here on purpose.
     private static readonly string[] LittleBigPlanet3Titles =
     {
+        // PS3
         "BCUS98362", // US Disc
         "BCUS81138", // US Disc (another? v01.01)
         
@@ -70,6 +70,13 @@ public static class TokenGameUtility
         
         "BCJS30095", // JP Disc
         "NPJA00123", // JP Digital
+
+        // PS4
+        "CUSA00063", // EU Disc/Digital
+        "CUSA00762", // UK Disc/Digital
+        "CUSA00473", // US Disc/Digital
+        "CUSA00693", // Asia Disc/Digital
+        "CUSA00810", // LATAM Disc/Digital
     };
 
     private static readonly string[] LittleBigPlanetPSPTitles =
@@ -115,7 +122,8 @@ public static class TokenGameUtility
         "NPEA00449", // LBP HUB (sent title id)
         
         // LBP3
-        "NPUA81174", // US Private Beta
+        "NPUA81174", // PS3 US Private Beta
+        "CUSA01077", // PS4 beta
         
         // PSP
         "NPUG70064", // US Demo
