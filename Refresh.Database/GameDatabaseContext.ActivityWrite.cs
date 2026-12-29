@@ -19,6 +19,7 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Level,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = level.LevelId,
         };
 
@@ -37,11 +38,13 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Level,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = level.LevelId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        // Don't allow users to spam heart events for the same level
+        // TODO make time span configurable
+        return this.CreateEventOrGetRecent(e, this._time.Now.AddHours(-24));
     }
 
     /// <summary>
@@ -55,11 +58,13 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Level,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = level.LevelId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        // Don't allow users to spam unheart events for the same level
+        // TODO make time span configurable
+        return this.CreateEventOrGetRecent(e, this._time.Now.AddHours(-24));
     }
 
     /// <summary>
@@ -73,11 +78,13 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.User,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredObjectId = user.UserId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        // Don't allow users to spam heart events for the same user
+        // TODO make time span configurable
+        return this.CreateEventOrGetRecent(e, this._time.Now.AddHours(-24));
     }
 
     /// <summary>
@@ -91,11 +98,13 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.User,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredObjectId = user.UserId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        // Don't allow users to spam unheart events for the same user
+        // TODO make time span configurable
+        return this.CreateEventOrGetRecent(e, this._time.Now.AddHours(-24));
     }
 
     /// <summary>
@@ -109,11 +118,13 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Level,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = level.LevelId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        // Don't allow users to spam play events for the same level
+        // TODO make time span configurable
+        return this.CreateEventOrGetRecent(e, this._time.Now.AddHours(-24));
     }
 
     /// <summary>
@@ -127,11 +138,13 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Level,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = level.LevelId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        // Don't allow users to spam tag events for the same level
+        // TODO make time span configurable
+        return this.CreateEventOrGetRecent(e, this._time.Now.AddHours(-24));
     }
 
     /// <summary>
@@ -145,11 +158,11 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Level,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = level.LevelId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        return this.CreateEventOrGetRecent(e);
     }
 
     /// <summary>
@@ -163,11 +176,13 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.RateLevelRelation,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredObjectId = relation.RateLevelRelationId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        // Don't allow users to spam rate events for the same level
+        // TODO make time span configurable
+        return this.CreateEventOrGetRecent(e, this._time.Now.AddHours(-24));
     }
 
     /// <summary>
@@ -181,11 +196,11 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Level,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = level.LevelId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        return this.CreateEventOrGetRecent(e);
     }
 
     /// <summary>
@@ -199,11 +214,11 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Score,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredObjectId = score.ScoreId,
         };
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        return this.CreateEventOrGetRecent(e);
     }
 
     public Event CreatePhotoUploadEvent(GameUser userFrom, GamePhoto photo)
@@ -214,11 +229,11 @@ public partial class GameDatabaseContext // ActivityWrite
             StoredDataType = EventDataType.Photo,
             Timestamp = this._time.Now,
             User = userFrom,
+            UserId = userFrom.UserId,
             StoredSequentialId = photo.PhotoId,
         };
-        
-        this.Write(() => this.Events.Add(e));
-        return e;
+
+        return this.CreateEventOrGetRecent(e);
     }
 
     /// <summary>
@@ -226,18 +241,42 @@ public partial class GameDatabaseContext // ActivityWrite
     /// </summary>
     public Event CreateUserFirstLoginEvent(GameUser user)
     {
-        Event e = new()
+        Event newEvent = new()
         {
             EventType = EventType.UserFirstLogin,
             StoredDataType = EventDataType.User,
             Timestamp = this._time.Now,
             User = user,
+            UserId = user.UserId,
             StoredObjectId = user.UserId,
         };
 
-        this.TrackUserAsUnchanged(user);
+        // Don't allow users to create more than one first login event ever. This is incase the primary condition fails for some reason.
+        Event? previousEvent = this.Events.FirstOrDefault(e => e.UserId == newEvent.UserId && e.EventType == EventType.UserFirstLogin);
+        if (previousEvent != null) return previousEvent;
 
-        this.Write(() => this.Events.Add(e));
-        return e;
+        return this.CreateEventOrGetRecent(newEvent);
+    }
+
+    /// <param name="previousSimilarEventMaxDate">
+    /// If not null, if an event of the same event type by the same user for the same object has been created in the timespan between the time
+    /// specified by this param and now, the new event will not be created, and the already existing event will be returned instead.
+    /// </param>
+    private Event CreateEventOrGetRecent(Event newEvent, DateTimeOffset? previousSimilarEventMaxDate = null)
+    {
+        if (previousSimilarEventMaxDate != null)
+        {
+            Event? previousEvent = this.Events.FirstOrDefault(e => e.UserId == newEvent.UserId && e.EventType == newEvent.EventType
+                && ((newEvent.StoredObjectId != null && e.StoredObjectId == newEvent.StoredObjectId)
+                || (newEvent.StoredSequentialId != null && e.StoredSequentialId == newEvent.StoredSequentialId)) 
+                && e.Timestamp > previousSimilarEventMaxDate);
+            
+            if (previousEvent != null) return previousEvent;
+        }
+
+        this.TrackUserAsUnchanged(newEvent.User);
+
+        this.Write(() => this.Events.Add(newEvent));
+        return newEvent;
     }
 }
