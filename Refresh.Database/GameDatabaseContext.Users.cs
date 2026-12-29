@@ -261,32 +261,38 @@ public partial class GameDatabaseContext // Users
         });
     }
 
-    public void UpdateUserEmailAddress(GameUser user, string? newEmailAddress, bool? markAsVerified, bool force)
+    public void UpdateUserEmailAddress(GameUser user, string newEmailAddress, bool force)
     {
-        if (newEmailAddress != null && newEmailAddress != user.EmailAddress)
-        {
-            if (!force)
-            {
-                if (!this.IsEmailAddressValid(newEmailAddress))
-                {
-                    throw new ArgumentException("Email address is invalid!", nameof(newEmailAddress));
-                }
+        newEmailAddress = newEmailAddress.ToLowerInvariant();
 
-                if (this.IsEmailTaken(newEmailAddress))
-                {
-                    throw new ArgumentException("Email address is already taken!", nameof(newEmailAddress));
-                }
+        // No need to do anything if new address is exactly the same
+        if (newEmailAddress == user.EmailAddress) return;
+
+        if (!force)
+        {
+            if (!this.IsEmailAddressValid(newEmailAddress))
+            {
+                throw new ArgumentException("Email address is invalid!", nameof(newEmailAddress));
             }
 
-            user.EmailAddress = newEmailAddress.ToLowerInvariant();
-            user.EmailAddressVerified = false; // will be overwritten below if wanted anyway
+            if (this.IsEmailTaken(newEmailAddress))
+            {
+                throw new ArgumentException("Email address is already taken!", nameof(newEmailAddress));
+            }
         }
 
-        if (markAsVerified != null)
-        {
-            user.EmailAddressVerified = markAsVerified.Value;
-        }
+        user.EmailAddress = newEmailAddress.ToLowerInvariant();
+        user.EmailAddressVerified = false;
+        this.GameUsers.Update(user);
+        this.SaveChanges();
+    }
 
+    public void UpdateUserEmailAddressVerificationStatus(GameUser user, bool newStatus)
+    {
+        // No need to do anything if current status is the exact same
+        if (user.EmailAddressVerified == newStatus) return;
+
+        user.EmailAddressVerified = newStatus;
         this.GameUsers.Update(user);
         this.SaveChanges();
     }

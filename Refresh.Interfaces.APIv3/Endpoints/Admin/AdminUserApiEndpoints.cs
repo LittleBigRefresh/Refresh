@@ -148,7 +148,8 @@ public class AdminUserApiEndpoints : EndpointGroup
     [DocError(typeof(ApiValidationError), ApiValidationError.EmailFormattingInvalidErrorWhen)]
     [DocError(typeof(ApiValidationError), ApiValidationError.EmailDoesNotActuallyExistErrorWhen)]
     [DocRequestBody(typeof(ApiResetUserPasswordRequest))]
-    public ApiOkResponse UpdateUserEmailAddress(RequestContext context, GameDatabaseContext database, ApiAdminUpdateEmailAddressRequest body, GameUser user,
+    public ApiOkResponse UpdateUserEmailAddress(RequestContext context, GameDatabaseContext database, ApiAdminUpdateEmailAddressRequest body,
+        GameUser user,
         SmtpService smtp,
         [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
         [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
@@ -160,7 +161,7 @@ public class AdminUserApiEndpoints : EndpointGroup
             return ApiValidationError.MayNotModifyUserDueToLowRoleError;
 
         // Skip if force is missing or explicitly false, or if address shouldn't be updated to begin with
-        if (body.EmailAddress != null && body.EmailAddress != user.EmailAddress && body.Force != true)
+        if (body.EmailAddress != user.EmailAddress && body.Force != true)
         {
             if (!CommonPatterns.EmailAddressRegex().IsMatch(body.EmailAddress))
                 return ApiValidationError.EmailFormattingInvalidError;
@@ -179,7 +180,32 @@ public class AdminUserApiEndpoints : EndpointGroup
                 return new ApiValidationError("The new email address is disallowed.");
         }
         
-        database.UpdateUserEmailAddress(targetUser, body.EmailAddress, body.MarkEmailAddressAsVerified, body.Force ?? false);
+        database.UpdateUserEmailAddress(targetUser, body.EmailAddress, body.Force ?? false);
+
+        // TODO mod log
+        return new ApiOkResponse();
+    }
+
+    [ApiV3Endpoint("admin/users/{idType}/{id}/emailAddress", HttpMethods.Put), MinimumRole(GameUserRole.Moderator)]
+    [DocSummary("Allows you to change the user's email address, and/or mark it as (un)verified.")]
+    [DocError(typeof(ApiNotFoundError), ApiNotFoundError.UserMissingErrorWhen)]
+    [DocError(typeof(ApiValidationError), ApiValidationError.MayNotModifyUserDueToLowRoleErrorWhen)]
+    [DocError(typeof(ApiValidationError), ApiValidationError.EmailFormattingInvalidErrorWhen)]
+    [DocError(typeof(ApiValidationError), ApiValidationError.EmailDoesNotActuallyExistErrorWhen)]
+    [DocRequestBody(typeof(ApiResetUserPasswordRequest))]
+    public ApiOkResponse UpdateUserEmailAddressVerificationStatus(RequestContext context, GameDatabaseContext database, ApiAdminUpdateEmailAddressVerificationStatusRequest body,
+        GameUser user,
+        SmtpService smtp,
+        [DocSummary(SharedParamDescriptions.UserIdParam)] string id, 
+        [DocSummary(SharedParamDescriptions.UserIdTypeParam)] string idType)
+    {
+        GameUser? targetUser = database.GetUserByIdAndType(idType, id);
+        if (targetUser == null) return ApiNotFoundError.UserMissingError;
+
+        if (!user.MayModifyUser(targetUser))
+            return ApiValidationError.MayNotModifyUserDueToLowRoleError;
+        
+        database.UpdateUserEmailAddressVerificationStatus(targetUser, body.NewVerificationStatus);
 
         // TODO mod log
         return new ApiOkResponse();
