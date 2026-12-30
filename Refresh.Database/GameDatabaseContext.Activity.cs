@@ -155,4 +155,10 @@ public partial class GameDatabaseContext // Activity
 
     public int GetTotalEventsByUserForDataType(GameUser user, EventDataType dataType) 
         => this.Events.Count(e => e.UserId == user.UserId && e.StoredDataType == dataType);
+
+    public int GetTotalEventsForLevel(GameLevel level) 
+        => this.Events.Count(e => e.StoredSequentialId == level.LevelId && e.StoredDataType == EventDataType.Level);
+
+    public int GetTotalEventsForUser(GameUser user) 
+        => this.Events.Count(e => e.StoredObjectId == user.UserId && e.StoredDataType == EventDataType.User);
 }
